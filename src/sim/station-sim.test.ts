@@ -629,6 +629,7 @@ describe("a busy station", () => {
         return ticks;
     };
     const FULL_CAR: Train = { locos: ["basic"], cars: [fullCar(1, "basic")] };
+    const TWO_FULL_CARS: Train = { locos: ["basic"], cars: [fullCar(1, "basic"), fullCar(2, "basic")] };
 
     it.each([
         ["the starter train", starterTrain(), { aboard: 16, off: 14, on: 24 }],
@@ -678,9 +679,10 @@ describe("a busy station", () => {
         const inTheWay = (marked: boolean): number => {
             let times = 0;
             for (const seed of [1, 2, 3, 4]) {
-                const layout = buildLayout(starterTrain(), { side: "left", length: 30 }, marked);
+                // More places than fit on the platform, so that some of those who walk on later are boarding too
+                const layout = buildLayout(TWO_FULL_CARS, { side: "left", length: 30 }, marked);
                 const rows = new Set(layout.openDoors.map(cellY));
-                const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(90, seed), makeRng(seed), 1, marked);
+                const sim = new StationSim(layout, riders(layout, layout.spots.length, 0), crowdOf(90, seed), makeRng(seed), 1, marked);
                 while (sim.tick < 35) {
                     times += sim.passengers.filter(p => p.state === "boarding" && !p.aboard && rows.has(cellY(p.cell))).length;
                     sim.step();
