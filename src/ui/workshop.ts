@@ -93,7 +93,9 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("span", { text: "money: " + money(run.money) }),
             el("span", { text: "popularity: " + percent(run.popularity) }),
             el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
+            el("span", { class: "spacer" }),
             button("menu", () => game.menu()),
+            button("Start the day", () => game.station(), { class: "primary", title: route()?.name }),
         );
     };
 
@@ -230,12 +232,15 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 ]);
             }),
         ]);
-        const card = el("div", { class: "card" + (index === run.routeChoice ? " active" : "") }, [
+        const chosen = index === run.routeChoice;
+        const shortest = Math.min(...offer.stations.map(station => station.platform.length));
+        const card = el("div", { class: "card" + (chosen ? " active" : "") }, [
             el("div", { class: "card-title", text: offer.name }),
             note(offer.blurb, "dim"),
             row("track access", money(offer.accessFee)),
             row("passengers pay up to about", money(pays) + " a stop", run.price > pays ? "warn" : undefined),
-            table,
+            // Only the chosen line shows its whole timetable, so all three fit without scrolling
+            ...(chosen ? [table] : [row("stops", offer.stations.length + ", shortest platform " + shortest + " rows", shortest < length ? "warn" : undefined)]),
         ]);
         card.addEventListener("click", () => {
             run.routeChoice = index;
@@ -254,7 +259,6 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 : [note("An ordinary day.", "dim")]),
             note("Pick a line to run."),
             ...offers.routes.map(routeCard),
-            button("Start the day", () => game.station(), { class: "primary" }),
         );
     };
 

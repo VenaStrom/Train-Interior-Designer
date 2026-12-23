@@ -141,6 +141,8 @@ h2 {
     letter-spacing: 0.2ch;
 }
 
+.spacer { flex: 1; }
+
 .key { color: var(--colour-dim); }
 .value { min-width: 2ch; }
 .dim { color: var(--colour-dim); }
