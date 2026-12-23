@@ -47,7 +47,7 @@ a quarter, a half or three quarters when the piece is placed facing another way.
 | `comfy.png` | 16 x 16 | purple, letter C, dark bars along the bottom and both sides | Comfy seat. Its back and both arm rests are walls, so the only way in is from the front, the top edge. Should read as clearly nicer than the seat |
 | `bunk.png` | 16 x 16 | teal, letter B, dark bar along the left | A bunk someone sleeps in, head at the top and ladder on the right. Turned like the seats. Its left edge, the side away from the ladder, is solid and is the one that goes against a wall |
 | `pole.png` | 16 x 16 | light grey, letter P | A grab pole. Passengers stand in the cells around it |
-| `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable |
+| `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable. Passengers can climb across it, very slowly, so it is not a wall |
 | `plant.png` | 16 x 16 | green, letter F | A flower pot |
 
 Poles, tables and flower pots are turned as well, which only shows if their picture is not the same from every side.

@@ -15,8 +15,6 @@ Nothing queued. Pull from the backlog.
 
 - **Try the pinch zoom on the real trackpad.** It only got tested with made-up wheel events. If it is jumpy or dead, say which.
 - **Rim round the cars: keep or drop?** Locomotives now sit straight on the background; cars still get a thin dark rim.
-- **A comfy seat facing a table cannot be got into.** Its only open edge is the front, and the table blocks that cell. The table
-  bonus still works from the side. Leave it as a design constraint, or let people sit down across a table?
 - **Station view: sideways or upright by default?** Sideways for now, R turns it.
 - **Push `main` to GitHub?** Nothing of mine is pushed until you say so.
 - **Art still on placeholders:** `loco-cargo`, `floor-basic`, `floor-subway`, `floor-cargo`, `platform`, `platform-edge`.
@@ -31,7 +29,7 @@ Nothing queued. Pull from the backlog.
   already has boarders hold back a little near a door; this would make how well they do it depend on the station. *(from notes.md)*
 - **Rising costs or another clock.** Once a run is stable nothing ends it.
 - **Passengers face the way their seat does.**
-- **A table only helps the seats that face it.** Any seat beside one gets the bonus now.
+- **Show what helps a seat while placing the seat.** Placing a table rings the seats it helps; placing a seat does not yet ring the tables that help it.
 - **Two-finger scroll in the station pans instead of zooming.** The game cannot tell it from a mouse wheel yet.
 
 ### Balance, from the automated playthroughs
@@ -41,7 +39,7 @@ Nothing queued. Pull from the backlog.
 - Leaving a station early is never worth it.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
-- The late fine went up to 1 a second without the playthroughs being run again.
+- The late fine went up to 1 a second without the playthroughs being run again. Nor have they been run since seats got backs and tables stopped blocking.
 - No test notices if boarders stop waiting for people getting off.
 
 ### Content from the design document
@@ -59,6 +57,8 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Tables can be climbed across**, five times slower than open floor, so a comfy seat facing one can be got into. Seats beside a table keep the bonus.
+- **What a piece does for its neighbours shows on hover**: green rings on the seats a table helps and on the floor a pole turns into standing room, fainter where a seat would be helped.
 - **Solid edges show in the workshop**: red on the piece under the cursor, fainter on the eight around it.
 - **Comfy seats have solid arm rests**, so the only way in is from the front. Bunk ends stay open: you can squeeze by.
 - **A collision map for furniture**: each piece lists its solid edges in the catalogue, and a bunk is closed on the side away from its ladder.
