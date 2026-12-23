@@ -171,8 +171,9 @@ export class StationSim {
         }
 
         const crowd = shuffle(rng, [...arrivals]);
-        // Nobody waits right in front of a door
-        const free = shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] === -1));
+        // Where there are waiting marks nobody waits right in front of a door. Where there are none, that is where people stand first
+        const clear = shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] === -1));
+        const free = marked ? clear : [...shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] !== -1)), ...clear];
         const onPlatform = Math.min(crowd.length, Math.floor(free.length * PLATFORM_FILL));
         crowd.forEach((passenger, i) => {
             const cell = free[i];

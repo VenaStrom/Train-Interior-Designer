@@ -554,6 +554,18 @@ describe("a busy station", () => {
         expect(busyStops(false)).toBeGreaterThan(busyStops(true));
     }, 60_000);
 
+    it("has the crowd waiting in front of the doors as the train pulls in, unless there are waiting marks", () => {
+        /** How many of the cells in front of an open door someone is standing in before anything has moved. */
+        const inFront = (marked: boolean): number => {
+            const layout = buildLayout(starterTrain(), LONG, marked);
+            const sim = new StationSim(layout, [], crowdOf(30), makeRng(1), 1, marked);
+            const fronts = layout.openDoors.map(door => door - 1);
+            return fronts.filter(front => sim.passengers.some(p => p.cell === front)).length;
+        };
+        expect(inFront(true)).toBe(0);
+        expect(inFront(false)).toBe(buildLayout(starterTrain(), LONG).openDoors.length);
+    });
+
     it("keeps people out of the doorway only where there are waiting marks", () => {
         /** Whether someone boarding steps in front of the door while a passenger inside is walking up to it. */
         const stepsInTheWay = (marked: boolean): boolean => {

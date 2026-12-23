@@ -130,8 +130,7 @@ describe("waiting marks", () => {
         const unmarked = playWith(false);
         expect(marked.marks).toEqual([4, 4, 4, 4]);
         expect(unmarked.marks).toEqual([0, 0, 0, 0]);
-        // Nobody gets off at the first station, so there is nobody to hold back for
-        expect(unmarked.ticks[0]).toBe(marked.ticks[0]);
+        // Where people get both on and off, the stop goes differently
         expect(unmarked.ticks[1]).not.toBe(marked.ticks[1]);
     });
 });
