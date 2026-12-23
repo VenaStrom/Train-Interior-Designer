@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { FURNITURE } from "./catalogue";
 import type { DaySummary, Leg } from "./day";
 import { Day, costsOf, incomeOf } from "./day";
 import { CLEANING_PER_PASSENGER, lateFine, stationFee } from "./economy";
 import { makeRng } from "./rng";
 import type { DayEvent, Route, RouteKind, Station } from "./route";
 import { ROUTE_KINDS, generateRoute, noEvent } from "./route";
+import type { Passenger } from "./sim/station-sim";
 import { TICKS_PER_SECOND } from "./sim/station-sim";
 import type { Train } from "./train";
 import { TRAIN_WIDTH, dailyUpkeep, makeCar, starterTrain, trainLength } from "./train";
@@ -131,6 +133,49 @@ describe("waiting marks", () => {
         // Nobody gets off at the first station, so there is nobody to hold back for
         expect(unmarked.ticks[0]).toBe(marked.ticks[0]);
         expect(unmarked.ticks[1]).not.toBe(marked.ticks[1]);
+    });
+});
+
+describe("people travelling in bunks", () => {
+    it("ride further, pay for every stop of it, and get off where the longer trip ends", () => {
+        const car = makeCar(1, "basic");
+        // Bunks down one side and seats down the other, so that both kinds of trip are taken
+        for (const y of [3, 4, 5, 6, 7, 8]) {
+            car.cells[y * TRAIN_WIDTH] = "bunk";
+            car.cells[y * TRAIN_WIDTH + TRAIN_WIDTH - 1] = "seat";
+        }
+        const train: Train = { locos: ["basic"], cars: [car] };
+        const route = lineOf(...["A", "B", "C", "D", "E", "F"].map((name, i) => station(name, 30, i === 5 ? 0 : 14)));
+        const last = route.stations.length - 1;
+        const day = startDay(train, route, 1);
+
+        const boardedAt = new Map<Passenger, number>();
+        const alightedAt = new Map<Passenger, number>();
+        const inBunk = new Set<Passenger>();
+        const played = play(day, ({ sim }) => {
+            if (!sim.settledDown) return false;
+            for (const passenger of sim.boarded) {
+                boardedAt.set(passenger, day.stationIndex);
+                if (sim.layout.spots[passenger.spot]?.furniture === "bunk") inBunk.add(passenger);
+            }
+            for (const passenger of sim.alighted) alightedAt.set(passenger, day.stationIndex);
+            return true;
+        });
+
+        checkBooks(played, train, route);
+        expect(played.summary.tally.boarded).toBe(boardedAt.size);
+        expect(played.summary.tally.alighted).toBe(boardedAt.size);
+        expect(inBunk.size).toBeGreaterThan(0);
+        expect(inBunk.size).toBeLessThan(boardedAt.size);
+        let longer = 0;
+        for (const [passenger, from] of boardedAt) {
+            const extra = inBunk.has(passenger) ? FURNITURE.bunk.extraStops : 0;
+            expect(passenger.stops).toBe(Math.min(last - from, passenger.wanted + extra));
+            expect(passenger.fare).toBe(PRICE * passenger.stops);
+            expect(alightedAt.get(passenger)).toBe(from + passenger.stops);
+            if (passenger.stops > passenger.wanted) longer++;
+        }
+        expect(longer).toBeGreaterThan(0);
     });
 });
 

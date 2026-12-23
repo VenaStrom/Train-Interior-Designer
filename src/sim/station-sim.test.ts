@@ -153,6 +153,57 @@ describe("boarding", () => {
     });
 });
 
+describe("a trip in a bunk", () => {
+    const EXTRA = FURNITURE.bunk.extraStops;
+
+    /** One passenger who came for two stops, once they have a place in a car full of `item`. */
+    const boardOne = (item: FurnitureKind, furthest: number): Passenger => {
+        const passenger = makePassenger(1, 2, 10, BASE_STEP_TICKS, furthest);
+        const sim = new StationSim(buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic", item)] }, LONG), [], [passenger], makeRng(1));
+        runToRest(sim);
+        expect(passenger.aboard).toBe(true);
+        return passenger;
+    };
+
+    it("is longer than the passenger came for, and a trip in a seat is not", () => {
+        expect(EXTRA).toBe(2);
+        expect(boardOne("bunk", 9)).toMatchObject({ wanted: 2, stops: 2 + EXTRA, stopsLeft: 2 + EXTRA });
+        for (const item of ["seat", "comfy"] as const) expect(boardOne(item, 9)).toMatchObject({ wanted: 2, stops: 2, stopsLeft: 2 });
+    });
+
+    it("never goes past the end of the line", () => {
+        expect(boardOne("bunk", 3)).toMatchObject({ stops: 3, stopsLeft: 3 });
+        expect(boardOne("bunk", 2)).toMatchObject({ stops: 2, stopsLeft: 2 });
+    });
+
+    it("is lengthened once, however often the passenger gets up to let someone past", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic", "bunk")] }, LONG);
+        const crowd = (size: number, firstId: number): Passenger[] =>
+            Array.from({ length: size }, (_, i) => makePassenger(firstId + i, 2, 10, BASE_STEP_TICKS, 9));
+        /** Runs a stop to its end and counts how often someone already in their place got up again. */
+        const gotUp = (sim: StationSim): number => {
+            let times = 0;
+            while (!sim.settledDown && sim.tick < TICK_CAP) {
+                const inPlace = sim.passengers.filter(p => p.state === "settled");
+                sim.step();
+                times += inPlace.filter(p => p.state === "boarding").length;
+            }
+            return times;
+        };
+        const first = new StationSim(layout, [], crowd(20, 1), makeRng(1));
+        runToRest(first);
+        const { aboard } = first.depart();
+        expect(aboard).toHaveLength(20);
+        for (const passenger of aboard) expect(passenger).toMatchObject({ stops: 2 + EXTRA, stopsLeft: 2 + EXTRA });
+
+        // At the next stop the car fills up, and those already lying down have to let the others by
+        for (const passenger of aboard) passenger.stopsLeft--;
+        const second = new StationSim(layout, aboard, crowd(layout.spots.length - 20, 100), makeRng(2));
+        expect(gotUp(second)).toBeGreaterThan(0);
+        for (const passenger of aboard) expect(passenger).toMatchObject({ stops: 2 + EXTRA, stopsLeft: 1 + EXTRA });
+    });
+});
+
 describe("alighting", () => {
     it("walks everyone at their stop out of the station and keeps the rest", () => {
         const layout = buildLayout(starterTrain(), LONG);

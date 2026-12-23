@@ -254,7 +254,7 @@ export class Day {
                 this.tally.pricedOut++;
                 continue;
             }
-            crowd.push(makePassenger(this.nextId++, stops, willingness, stepTicks));
+            crowd.push(makePassenger(this.nextId++, stops, willingness, stepTicks, furthest));
         }
         return crowd;
     }

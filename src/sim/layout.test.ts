@@ -227,6 +227,7 @@ describe("spots", () => {
             expect(spot.kind).toBe("seat");
             expect(spot.comfort).toBe(FURNITURE[spot.furniture ?? "pole"].comfort);
             expect(spot.drowsy).toBe(FURNITURE[spot.furniture ?? "pole"].drowsy);
+            expect(spot.extraStops).toBe(FURNITURE[spot.furniture ?? "pole"].extraStops);
         }
     });
 

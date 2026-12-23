@@ -38,16 +38,18 @@ export type FurnitureSpec = {
     comfort: number;
     /** How many times slower a passenger gets up from here. Bunks send people to sleep. */
     drowsy: number;
+    /** How many stops further than they came for whoever travels here rides, and pays for. Never past the end of the line. */
+    extraStops: number;
     note: string;
 };
 
 export const FURNITURE: Record<FurnitureKind, FurnitureSpec> = {
-    seat: { name: "Seat", glyph: "S", price: 40, sit: true, blocks: false, slow: 2, helps: null, walls: ["back"], comfort: 0.1, drowsy: 1, note: "A place to sit. Nobody climbs over its back." },
-    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, slow: 2, helps: null, walls: ["back", "left", "right"], comfort: 0.2, drowsy: 1, note: "Passengers rate the trip higher. Arm rests: the only way in is from the front." },
-    bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, slow: 2, helps: null, walls: ["left"], comfort: 0.3, drowsy: 1.6, note: "Loved, but sleepers are slow to get off. Closed along the side away from its ladder." },
-    pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, slow: 1, helps: "standing", walls: [], comfort: 0, drowsy: 1, note: "Lets passengers stand in the cells next to it." },
-    table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: false, slow: 5, helps: "seats", walls: [], comfort: 0, drowsy: 1, note: "Seats next to it are more comfortable. Can be climbed across, very slowly." },
-    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, slow: 1, helps: "around", walls: [], comfort: 0, drowsy: 1, note: "Lifts every place within two cells of it a little. Up to four pots count for a place." },
+    seat: { name: "Seat", glyph: "S", price: 40, sit: true, blocks: false, slow: 2, helps: null, walls: ["back"], comfort: 0.1, drowsy: 1, extraStops: 0, note: "A place to sit. Nobody climbs over its back." },
+    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, slow: 2, helps: null, walls: ["back", "left", "right"], comfort: 0.2, drowsy: 1, extraStops: 0, note: "Passengers rate the trip higher. Arm rests: the only way in is from the front." },
+    bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, slow: 2, helps: null, walls: ["left"], comfort: 0.3, drowsy: 1.6, extraStops: 2, note: "Loved. Sleepers ride two stops further, but are slow to get off. Closed along the side away from its ladder." },
+    pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, slow: 1, helps: "standing", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Lets passengers stand in the cells next to it." },
+    table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: false, slow: 5, helps: "seats", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Seats next to it are more comfortable. Can be climbed across, very slowly." },
+    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, slow: 1, helps: "around", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Lifts every place within two cells of it a little. Up to four pots count for a place." },
 };
 
 /** Standing is allowed only in a cell next to a pole, and nobody enjoys it. */

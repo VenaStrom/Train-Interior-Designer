@@ -39,6 +39,8 @@ export type Spot = {
     /** Of the spot itself, with any table beside it and the flower pots that reach it. The car's own comfort is separate. */
     comfort: number;
     drowsy: number;
+    /** How many stops further whoever travels here rides. */
+    extraStops: number;
     carIndex: number;
 };
 
@@ -208,10 +210,10 @@ export const buildLayout = (train: Train, platform: Platform | null, marked = fa
         const pots = Math.min(potsNear(unit.car, cellX(cell) - TRAIN_X, cellY(cell) - unit.offset), PLANT_LIMIT) * PLANT_BONUS;
         if (item && FURNITURE[item].sit) {
             const comfort = FURNITURE[item].comfort + (helpedWith(cell, "seats") ? TABLE_BONUS : 0) + pots;
-            spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, carIndex });
+            spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, extraStops: FURNITURE[item].extraStops, carIndex });
         }
         else if (!item && tiles[cell] === "floor" && !reserved[cell] && helpedWith(cell, "standing")) {
-            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT + pots, drowsy: 1, carIndex });
+            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT + pots, drowsy: 1, extraStops: 0, carIndex });
         }
     }
 
