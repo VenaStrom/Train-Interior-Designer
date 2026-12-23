@@ -1,0 +1,73 @@
+import { clamp } from "./rng";
+
+export const START_MONEY = 1000;
+export const START_POPULARITY = 0.5;
+export const START_PRICE = 8;
+export const MIN_PRICE = 1;
+export const MAX_PRICE = 40;
+
+/** What an ordinary passenger on an ordinary line will pay per stop when the train's reputation is middling. */
+export const BASE_WILLINGNESS = 10;
+/** How far apart passengers are in what they will pay, as a share of the average. */
+export const WILLINGNESS_SPREAD = 0.3;
+
+export const CLEANING_PER_PASSENGER = 0.5;
+/** Seconds late that nobody minds. */
+export const LATE_GRACE = 15;
+export const LATE_FINE_PER_SECOND = 0.3;
+
+/** Popularity never leaves these, so a run cannot lock itself at nobody or at everybody. */
+export const MIN_POPULARITY = 0.05;
+export const MAX_POPULARITY = 1;
+/** How far popularity moves each day towards what that day's passengers thought. */
+const POPULARITY_PULL = 0.35;
+/** What popularity loses on a day nobody travelled. */
+const POPULARITY_DECAY = 0.03;
+/** What being left on the platform counts as, as a trip rating. */
+export const LEFT_BEHIND_RATING = 0.2;
+
+/** Charged at every stop. A longer train takes up more of the station. */
+export const stationFee = (trainLength: number): number => Math.round(15 + 0.8 * trainLength);
+
+/** Charged on arriving `delay` seconds behind the timetable. */
+export const lateFine = (delay: number, scale: number): number =>
+    Math.round(Math.max(0, delay - LATE_GRACE) * LATE_FINE_PER_SECOND * scale);
+
+/** Paid to a passenger taken past their stop: the fare back twice over, and something for the trouble. */
+export const compensation = (fare: number, scale: number): number => Math.round((2 * fare + 20) * scale);
+
+/** How many people turn up wanting to travel, before any of them has seen the price. */
+export const crowdSize = (base: number, popularity: number, eventScale: number, delay: number): number => {
+    // A late train finds some of its passengers have given up, at most half of them
+    const patience = 1 - Math.min(0.5, delay / 400);
+    return Math.round(base * (0.4 + 1.2 * popularity) * eventScale * patience);
+};
+
+export const meanWillingness = (popularity: number, fareScale: number, eventScale: number): number =>
+    BASE_WILLINGNESS * (0.6 + 0.8 * popularity) * fareScale * eventScale;
+
+export type Trip = {
+    comfort: number;
+    willingness: number;
+    /** What they paid per stop. */
+    price: number;
+    /** Seconds late at their stop. */
+    delay: number;
+    /** Taken past their stop at some point. */
+    wronged: boolean;
+};
+
+/** What a passenger thought of their trip, from 0 to 1. Popularity drifts towards the day's average. */
+export const rateTrip = (trip: Trip): number => {
+    if (trip.wronged) return 0;
+    const bargain = 0.2 * clamp((trip.willingness - trip.price) / trip.willingness, 0, 1);
+    const lateness = Math.min(0.3, Math.max(0, trip.delay - LATE_GRACE) * 0.001);
+    return clamp(0.45 + trip.comfort + bargain - lateness, 0, 1);
+};
+
+export const nextPopularity = (popularity: number, ratingSum: number, ratingCount: number): number => {
+    const next = ratingCount === 0
+        ? popularity - POPULARITY_DECAY
+        : popularity + POPULARITY_PULL * (ratingSum / ratingCount - popularity);
+    return clamp(next, MIN_POPULARITY, MAX_POPULARITY);
+};
