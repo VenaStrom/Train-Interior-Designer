@@ -12,7 +12,11 @@ Then open the address it prints. `yarn typecheck`, `yarn lint`, `yarn test` and 
 
 A run goes: **workshop** (buy cars and locomotives, lay out furniture, set the ticket price, pick one of three lines)
 then **the day** (every station is simulated passenger by passenger) then **the books**, and round again
-until a day ends with the money below zero. The run is saved in the browser after every change.
+for as long as you can pay your way. One day is played per month. At the end of every twelfth the licence to run trains
+is renewed, for a fee that grows by the year and always shows in the workshop, while the crowds grow every month whether
+you have room for them or not. A day or a fee that leaves you in debt means **restructuring**: nothing can be bought or run,
+only sold, at 40% of its price, until the debt is paid. The run ends when there is not enough left to sell to pay it.
+The run is saved in the browser after every change.
 
 | Where | Control |
 |---|---|
@@ -21,18 +25,21 @@ until a day ends with the money below zero. The run is saved in the browser afte
 
 What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), seven pieces of furniture,
 lighting, the ticket price, popularity, lateness and fines, short platforms and walking through to another car,
-daily events, passengers who stay in their seats overnight when the line ends before their trip does, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
+daily events, passengers who stay in their seats overnight when the line ends before their trip does, a choice of lines, a yearly licence, crowds that keep growing, and restructuring.
+What is described below but not built yet: other rising costs, unlocks between runs,
 challenges, and the other cars and locomotives.
 
 The art is placeholder: 16-pixel tiles with letters on them, one PNG per picture in `assets/art/`. [ART.md](ART.md) lists them; paint over a file and reload.
-`yarn balance` plays twelve days with a handful of simple strategies and prints how each fares, for checking a change to the numbers.
+`yarn balance` plays three years with a handful of simple strategies and prints how each fares and how long it lasts, for checking a change to the numbers.
 `?demo=workshop`, `?demo=station&skip=200` and `?demo=summary` open a screen directly with a throwaway run that leaves the saved one alone.
 `?demo=morning` plays a day first and opens the workshop on the morning after, with the people who stayed aboard in their seats.
+Add `&month=` and `&money=` to start that far in: `?demo=summary&month=11&money=9000` renews the licence, `?demo=morning&parts&month=11&money=5000`
+opens the workshop in restructuring, and `?demo=over` shows the end of a run.
 `?demo=parts` opens the workshop on a train with every part in it, to see all the art in place, and `?demo=station&parts` puts that train at a platform.
 
 ## The design
 
-You are the owner of your very own train. You design every car and you decide which locomotives you use. You play one run at a time until you run out of money. You are therefore motivated to earn money to buy better stuff and improve your designs.
+You are the owner of your very own train. You design every car and you decide which locomotives you use. You play one run at a time until you run out of money and of things to sell. You are therefore motivated to earn money to buy better stuff and improve your designs.
 
 ## Main Gimmick
 Boarding and disembarking is run as a simulation. Not much more than that. The rest of the gameplay loop is there to motivate you to optimize your train for this simulation.

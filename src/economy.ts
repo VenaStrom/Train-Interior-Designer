@@ -21,8 +21,11 @@ export const CROWD_GROWTH = 0.06;
 
 /** One day is played per month. */
 export const MONTHS_PER_YEAR = 12;
-/** What the licence to run trains costs at the end of the first year, and what it grows by every year after that. */
-export const LICENCE_FEE = 3000;
+/**
+ * What the licence to run trains costs at the end of the first year, and what it grows by every year after that. Set with
+ * `yarn balance` so that the train a run starts with cannot pay it once, and a single full car not much more than twice.
+ */
+export const LICENCE_FEE = 6500;
 export const LICENCE_GROWTH = 0.6;
 /** The fee is rounded to a whole number of these. */
 const LICENCE_ROUNDING = 100;

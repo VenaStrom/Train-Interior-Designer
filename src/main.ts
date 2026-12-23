@@ -13,8 +13,8 @@ if (!root) throw new Error("The page has no #app to draw in");
  * ?demo=workshop, ?demo=station&skip=200&upright, ?demo=summary, each with an optional &seed=.
  * ?demo=morning plays a day and opens the workshop on the morning after, with whoever stayed aboard in their seats.
  * ?demo=parts opens the workshop on a train with every part in it, and &parts puts that train into the others.
- * &month= and &money= start any of them that many months in, with that much: ?demo=summary&month=11&money=3000 shows a
- * licence being renewed, and ?demo=morning&parts&month=11&money=1000 opens the workshop in restructuring.
+ * &month= and &money= start any of them that many months in, with that much: ?demo=summary&month=11&money=9000 shows a
+ * licence being renewed, and ?demo=morning&parts&month=11&money=5000 opens the workshop in restructuring.
  * ?demo=over plays a day and shows the end of the run.
  */
 const params = new URLSearchParams(window.location.search);
