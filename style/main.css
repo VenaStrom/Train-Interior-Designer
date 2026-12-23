@@ -204,7 +204,7 @@ button {
 .sheet button { margin-top: 0.6rem; }
 
 input[type="range"] {
-    width: 20ch;
+    width: 14ch;
     accent-color: var(--colour-primary);
 }
 
