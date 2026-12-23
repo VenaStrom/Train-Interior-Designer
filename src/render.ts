@@ -1,0 +1,224 @@
+import { CARS, FURNITURE, LOCOS } from "./catalogue";
+import type { Layout, TileKind } from "./sim/layout";
+import { GRID_WIDTH, TRAIN_X, cellX, cellY } from "./sim/layout";
+import type { Passenger, StationSim } from "./sim/station-sim";
+import { spriteFor } from "./sprites";
+import { TRAIN_WIDTH } from "./train";
+import type { Unit } from "./train";
+
+/** Every colour the game draws with. Flat fills only. */
+export const COLOURS = {
+    background: "#2e2e2e",
+    text: "#f2f2f2",
+    dim: "#9a9a9a",
+    body: "#16222b",
+    floor: "#3d4f5c",
+    doorShut: "#6e5a36",
+    doorOpen: "#e0a93f",
+    gangway: "#56636e",
+    platform: "#77776d",
+    platformEdge: "#63635b",
+    loco: "#9c4630",
+    seat: "#3f7fbf",
+    comfy: "#7a5fc4",
+    bunk: "#2f8f83",
+    pole: "#b9b9b9",
+    table: "#8a6a45",
+    plant: "#4f9a4a",
+    selected: "#f2f2f2",
+    hover: "#ffffff",
+    marker: "#e0a93f",
+    boarding: "#f2c14e",
+    settled: "#e9e9e9",
+    alighting: "#ef6f6c",
+    leaving: "#8d8d8d",
+    stuck: "#ff2e88",
+} as const;
+
+const FLOOR_TINT = { basic: "#3d4f5c", subway: "#48505f", cargo: "#4f4a40" } as const;
+
+/** Where the grid sits on the canvas. */
+export type View = {
+    /** Pixels per cell. */
+    cell: number;
+    /** Canvas position of the grid's corner. */
+    x: number;
+    y: number;
+    /** The train runs left to right, front at the left, instead of top to bottom. */
+    sideways: boolean;
+};
+
+/** The canvas position of a cell's top left corner. Takes fractions, for people between two cells. */
+export const toCanvas = (view: View, gridX: number, gridY: number): [x: number, y: number] => view.sideways
+    // Turned so the front points left, which puts the train's left side at the bottom
+    ? [view.x + gridY * view.cell, view.y + (GRID_WIDTH - 1 - gridX) * view.cell]
+    : [view.x + gridX * view.cell, view.y + gridY * view.cell];
+
+/** The grid position under a point of the canvas, as whole cells. May be outside the grid. */
+export const toGrid = (view: View, x: number, y: number): [gridX: number, gridY: number] => view.sideways
+    ? [GRID_WIDTH - 1 - Math.floor((y - view.y) / view.cell), Math.floor((x - view.x) / view.cell)]
+    : [Math.floor((x - view.x) / view.cell), Math.floor((y - view.y) / view.cell)];
+
+/** The view that shows the whole grid in the middle of the canvas, as large as fits. */
+export const fitView = (layout: Layout, width: number, height: number, sideways: boolean, margin = 24): View => {
+    const across = sideways ? layout.height : GRID_WIDTH;
+    const down = sideways ? GRID_WIDTH : layout.height;
+    const cell = Math.max(4, Math.min((width - 2 * margin) / across, (height - 2 * margin) / down, 40));
+    return { cell, x: (width - across * cell) / 2, y: (height - down * cell) / 2, sideways };
+};
+
+/** Fills the rectangle covering a block of cells, wherever the view has turned it to. */
+const fillCells = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number, inset: number): void => {
+    const [x0, y0] = toCanvas(view, gridX, gridY);
+    const [x1, y1] = toCanvas(view, gridX + across - 1, gridY + along - 1);
+    const left = Math.min(x0, x1);
+    const top = Math.min(y0, y1);
+    const width = Math.abs(x1 - x0) + view.cell;
+    const height = Math.abs(y1 - y0) + view.cell;
+    ctx.fillRect(left + inset, top + inset, width - 2 * inset, height - 2 * inset);
+};
+
+const drawGlyph = (ctx: CanvasRenderingContext2D, view: View, glyph: string, centreX: number, centreY: number, colour: string): void => {
+    if (view.cell < 9) return;
+    ctx.fillStyle = colour;
+    ctx.font = "bold " + Math.round(view.cell * 0.6) + "px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(glyph, centreX, centreY + view.cell * 0.04);
+};
+
+/** Draws art over a block of cells, turned with the view. Returns false when there is no art for the id. */
+const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, across: number, along: number): boolean => {
+    const image = spriteFor(id);
+    if (!image) return false;
+    const [x0, y0] = toCanvas(view, gridX, gridY);
+    const [x1, y1] = toCanvas(view, gridX + across - 1, gridY + along - 1);
+    const centreX = (x0 + x1 + view.cell) / 2;
+    const centreY = (y0 + y1 + view.cell) / 2;
+    ctx.save();
+    ctx.translate(centreX, centreY);
+    // Art is drawn with the front of the train up
+    if (view.sideways) ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(image, -across * view.cell / 2, -along * view.cell / 2, across * view.cell, along * view.cell);
+    ctx.restore();
+    return true;
+};
+
+/** One cell: its art if there is any, otherwise a flat tile with a letter on it. */
+const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, colour: string, glyph: string): void => {
+    if (drawSprite(ctx, view, id, gridX, gridY, 1, 1)) return;
+    ctx.fillStyle = colour;
+    fillCells(ctx, view, gridX, gridY, 1, 1, Math.min(1, view.cell * 0.04));
+    if (glyph) {
+        const [x, y] = toCanvas(view, gridX, gridY);
+        drawGlyph(ctx, view, glyph, x + view.cell / 2, y + view.cell / 2, COLOURS.text);
+    }
+};
+
+const tileLook = (layout: Layout, cell: number, tile: TileKind, open: boolean): [id: string, colour: string, glyph: string] => {
+    if (tile === "door") return open ? ["door-open", COLOURS.doorOpen, "D"] : ["door", COLOURS.doorShut, "D"];
+    if (tile === "gangway") return ["gangway", COLOURS.gangway, ""];
+    if (tile === "platform") return layout.exits.includes(cell) ? ["platform-edge", COLOURS.platformEdge, ""] : ["platform", COLOURS.platform, ""];
+    const unit = layout.units.find(u => u.type === "car" && u.index === layout.carOf[cell]);
+    const kind = unit?.type === "car" ? unit.car.kind : "basic";
+    return ["floor-" + kind, FLOOR_TINT[kind], ""];
+};
+
+export type DrawOptions = {
+    /** The vehicle to outline, as an index into layout.units. */
+    selectedUnit?: number;
+    /** Rows to mark across the train with a label, such as where each platform ends. */
+    markers?: { row: number; label: string }[];
+};
+
+export const unitLabel = (unit: Unit): string => unit.type === "loco" ? LOCOS[unit.kind].name : CARS[unit.car.kind].name;
+
+/** Draws the train, its furniture and the platform. People are drawn separately, on top. */
+export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: Layout, options: DrawOptions = {}): void => {
+    const edge = Math.max(2, view.cell * 0.14);
+
+    layout.units.forEach((unit, index) => {
+        if (index === options.selectedUnit) {
+            ctx.fillStyle = COLOURS.selected;
+            fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, -edge * 2);
+        }
+        ctx.fillStyle = COLOURS.body;
+        fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, -edge);
+        if (unit.type !== "loco") return;
+        if (drawSprite(ctx, view, "loco-" + unit.kind, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length)) return;
+        ctx.fillStyle = COLOURS.loco;
+        fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, 0);
+        const [x0, y0] = toCanvas(view, TRAIN_X, unit.offset);
+        const [x1, y1] = toCanvas(view, TRAIN_X + TRAIN_WIDTH - 1, unit.offset + unit.length - 1);
+        drawGlyph(ctx, view, unit.kind === "basic" ? "LOCO" : "CARGO", (x0 + x1 + view.cell) / 2, (y0 + y1 + view.cell) / 2, COLOURS.text);
+    });
+
+    const open = new Set(layout.openDoors);
+    layout.tiles.forEach((tile, cell) => {
+        if (tile === "void" || tile === "loco") return;
+        const [id, colour, glyph] = tileLook(layout, cell, tile, open.has(cell));
+        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph);
+        const item = layout.furniture[cell];
+        if (item) drawTile(ctx, view, item, cellX(cell), cellY(cell), COLOURS[item], FURNITURE[item].glyph);
+    });
+
+    for (const marker of options.markers ?? []) {
+        const [x0, y0] = toCanvas(view, 0, marker.row);
+        const [x1, y1] = toCanvas(view, GRID_WIDTH, marker.row);
+        ctx.fillStyle = COLOURS.marker;
+        if (view.sideways) ctx.fillRect(x0 - 1, Math.min(y0, y1), 2, Math.abs(y1 - y0) + view.cell);
+        else ctx.fillRect(x0, y0 - 1, x1 - x0, 2);
+        ctx.font = "12px monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(marker.label, view.sideways ? x0 + 4 : x1 + 6, view.sideways ? Math.min(y0, y1) - 2 : y0 + 5);
+    }
+};
+
+const PASSENGER_COLOUR = {
+    boarding: COLOURS.boarding,
+    settled: COLOURS.settled,
+    alighting: COLOURS.alighting,
+    leaving: COLOURS.leaving,
+    gone: COLOURS.leaving,
+} as const;
+
+const colourOf = (passenger: Passenger): string => passenger.stuck ? COLOURS.stuck : PASSENGER_COLOUR[passenger.state];
+
+/** Draws everyone in the station. `tick` may be a fraction, so steps slide instead of jumping. */
+export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: StationSim, tick: number): void => {
+    for (const passenger of sim.passengers) {
+        if (passenger.state === "gone") continue;
+        const span = passenger.moveEnd - passenger.moveStart;
+        const progress = span <= 0 ? 1 : Math.min(1, Math.max(0, (tick - passenger.moveStart) / span));
+        const gridX = cellX(passenger.fromCell) + (cellX(passenger.cell) - cellX(passenger.fromCell)) * progress;
+        const gridY = cellY(passenger.fromCell) + (cellY(passenger.cell) - cellY(passenger.fromCell)) * progress;
+        const [x, y] = toCanvas(view, gridX, gridY);
+        const centreX = x + view.cell / 2;
+        const centreY = y + view.cell / 2;
+
+        const art = spriteFor("passenger");
+        if (art) {
+            ctx.drawImage(art, x, y, view.cell, view.cell);
+            // With art the body no longer shows what they are doing, so a pip does
+            ctx.fillStyle = colourOf(passenger);
+            ctx.beginPath();
+            ctx.arc(x + view.cell * 0.82, y + view.cell * 0.18, view.cell * 0.14, 0, 2 * Math.PI);
+            ctx.fill();
+            continue;
+        }
+        ctx.fillStyle = colourOf(passenger);
+        ctx.beginPath();
+        ctx.arc(centreX, centreY, view.cell * 0.33, 0, 2 * Math.PI);
+        ctx.fill();
+    }
+};
+
+/** The unit and the cell inside it under a grid position, for clicks in the workshop. */
+export const pickUnit = (layout: Layout, gridX: number, gridY: number): { unit: number; x: number; y: number } | null => {
+    const x = gridX - TRAIN_X;
+    if (x < 0 || x >= TRAIN_WIDTH) return null;
+    const unit = layout.units.findIndex(u => gridY >= u.offset && gridY < u.offset + u.length);
+    const found = layout.units[unit];
+    return found ? { unit, x, y: gridY - found.offset } : null;
+};
