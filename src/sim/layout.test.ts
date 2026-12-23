@@ -6,7 +6,7 @@ import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from
 import type { Side } from "./layout";
 import {
     GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
-    buildLayout, cellOf, cellX, cellY, inspectTrain,
+    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain,
 } from "./layout";
 
 type Item = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
@@ -108,13 +108,29 @@ describe("gangways", () => {
 
 describe("walking", () => {
     it("takes a cell with blocking furniture out of everyone's reach", () => {
-        for (const kind of ["pole", "table", "plant"] as const) {
+        for (const kind of ["pole", "plant"] as const) {
             const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, kind]])] }, null);
             const cell = inTrain(FIRST, 2, 5);
             expect(layout.adjacent[cell]).toEqual([]);
             expect(layout.enterCost[cell]).toBe(0);
             expect(layout.adjacent.some(others => others.includes(cell))).toBe(false);
         }
+    });
+
+    it("lets people climb across a table from every side, at a far higher cost than a seat", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "table"]])] }, null);
+        const table = inTrain(FIRST, 2, 5);
+        expect(layout.adjacent[table]).toHaveLength(4);
+        expect(layout.stepScale[table]).toBe(FURNITURE.table.slow);
+        expect(layout.enterCost[table]).toBe(enterCostOf("table"));
+        expect(enterCostOf("table")).toBeGreaterThan(2 * SEAT_COST);
+        expect(enterCostOf(null)).toBe(1);
+    });
+
+    it("lets people into a comfy seat across the table it faces", () => {
+        // Arm rests and back are solid, so the table's cell is the only way in
+        const car = carWith(1, "basic", [[0, 5, "comfy", "right"], [1, 5, "table"]]);
+        expect(inspectTrain({ locos: ["basic"], cars: [car] })).toEqual([{ seats: 1, standing: 0, cutOff: 0 }]);
     });
 
     it("lets people through a seat at a higher cost, but not over its back", () => {
@@ -217,13 +233,13 @@ describe("inspectTrain", () => {
         expect(inspectTrain(starterTrain())).toEqual([{ seats: 16, standing: 0, cutOff: 0 }]);
     });
 
-    it("counts a seat walled in by tables as cut off", () => {
-        const car = carWith(1, "basic", [[0, 5, "seat"], [0, 4, "table"], [1, 5, "table"], [0, 6, "table"], [4, 5, "seat"]]);
+    it("counts a seat walled in by flower pots as cut off", () => {
+        const car = carWith(1, "basic", [[0, 5, "seat"], [0, 4, "plant"], [1, 5, "plant"], [0, 6, "plant"], [4, 5, "seat"]]);
         expect(inspectTrain({ locos: ["basic"], cars: [car] })).toEqual([{ seats: 1, standing: 0, cutOff: 1 }]);
     });
 
     it("counts a seat that can only be reached over its own back as cut off", () => {
-        const boxed: Item[] = [[0, 4, "table"], [0, 6, "table"]];
+        const boxed: Item[] = [[0, 4, "plant"], [0, 6, "plant"]];
         const open = carWith(1, "basic", [...boxed, [0, 5, "seat", "right"]]);
         expect(inspectTrain({ locos: ["basic"], cars: [open] })).toEqual([{ seats: 1, standing: 0, cutOff: 0 }]);
         // Turned to face the wall, the only way in is across its back

@@ -9,7 +9,7 @@ const FIRST = 9;
 const at = (x: number, y: number): number => cellOf(TRAIN_X + x, FIRST + y);
 
 /** A car whose row 5 is filled right across. Seats face sideways, so their backs are not in the way along the car. */
-const carWithRow = (kind: "seat" | "table"): Car => {
+const carWithRow = (kind: "seat" | "plant"): Car => {
     const car = makeCar(1, "basic");
     for (let x = 0; x < TRAIN_WIDTH; x++) {
         car.cells[5 * TRAIN_WIDTH + x] = kind;
@@ -61,7 +61,7 @@ describe("distanceField", () => {
     });
 
     it("holds UNREACHABLE behind a wall, inside furniture and outside the train", () => {
-        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("table")] }, null);
+        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("plant")] }, null);
         const field = distanceField(layout, [at(2, 3)]);
         expect(field[at(2, 4)]).toBe(1);
         expect(field[at(2, 5)]).toBe(UNREACHABLE);
@@ -71,7 +71,7 @@ describe("distanceField", () => {
     });
 
     it("reaches nothing without a target anyone can stand on", () => {
-        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("table")] }, null);
+        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("plant")] }, null);
         expect(distanceField(layout, []).every(distance => distance === UNREACHABLE)).toBe(true);
         expect(distanceField(layout, [at(2, 5)]).every(distance => distance === UNREACHABLE)).toBe(true);
     });

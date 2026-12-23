@@ -10,8 +10,14 @@ export const GRID_WIDTH = TRAIN_WIDTH + 2 * PLATFORM_WIDTH;
 /** The grid column of the train's first column. */
 export const TRAIN_X = PLATFORM_WIDTH;
 
-/** What it costs a path to enter a cell with a seat in it, so people keep to the aisle when there is one. */
-export const SEAT_COST = 4;
+/** How many times worse than it really is a path counts a slow cell, so people keep to the aisle when there is one. */
+const AISLE_PULL = 2;
+
+/** What it costs a path to enter a cell with this in it. Open floor costs 1. */
+export const enterCostOf = (item: FurnitureKind | null): number =>
+    item && FURNITURE[item].slow > 1 ? Math.round(FURNITURE[item].slow * AISLE_PULL) : 1;
+
+export const SEAT_COST = enterCostOf("seat");
 
 export const SIDES = ["left", "right"] as const;
 /** Which side of the train the platform is on, looking from above with the front of the train at the top. */
@@ -49,6 +55,8 @@ export type Layout = {
     /** The cells a passenger can step to from each cell. A solid edge of a piece of furniture, like the back of a seat, takes the step across it away on both sides. */
     adjacent: number[][];
     enterCost: Uint8Array;
+    /** How many times longer a step into each cell takes than a step over open floor. */
+    stepScale: number[];
     spots: Spot[];
     /** Platform cells where passengers leave the station. */
     exits: number[];
@@ -132,6 +140,7 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
     });
 
     const enterCost = new Uint8Array(size);
+    const stepScale = new Array<number>(size).fill(1);
     const adjacent: number[][] = [];
     const openDoors: number[] = [];
     for (let cell = 0; cell < size; cell++) {
@@ -140,7 +149,8 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
         const tile = tiles[cell];
         const item = furniture[cell];
         if (!isWalkable(tile, item)) continue;
-        enterCost[cell] = item && FURNITURE[item].sit ? SEAT_COST : 1;
+        enterCost[cell] = enterCostOf(item ?? null);
+        stepScale[cell] = item ? FURNITURE[item].slow : 1;
 
         const x = cellX(cell);
         const neighbours = [cell - GRID_WIDTH, cell + GRID_WIDTH];
@@ -171,28 +181,31 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
     const carSpeed = train.cars.map(car => LIGHTING[car.lighting].speed);
 
     const spots: Spot[] = [];
-    const besideA = (cell: number, kind: FurnitureKind): boolean => {
+    const helpedWith = (cell: number, help: "seats" | "standing"): boolean => {
         const x = cellX(cell);
         const around = [cell - GRID_WIDTH, cell + GRID_WIDTH];
         if (x > 0) around.push(cell - 1);
         if (x < GRID_WIDTH - 1) around.push(cell + 1);
-        return around.some(other => furniture[other] === kind && carOf[other] === carOf[cell]);
+        return around.some(other => {
+            const item = furniture[other];
+            return item && FURNITURE[item].helps === help && carOf[other] === carOf[cell];
+        });
     };
     for (let cell = 0; cell < size; cell++) {
         const carIndex = carOf[cell] ?? -1;
         if (carIndex < 0) continue;
         const item = furniture[cell] ?? null;
         if (item && FURNITURE[item].sit) {
-            const comfort = FURNITURE[item].comfort + (besideA(cell, "table") ? TABLE_BONUS : 0);
+            const comfort = FURNITURE[item].comfort + (helpedWith(cell, "seats") ? TABLE_BONUS : 0);
             spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, carIndex });
         }
-        else if (!item && tiles[cell] === "floor" && !reserved[cell] && besideA(cell, "pole")) {
+        else if (!item && tiles[cell] === "floor" && !reserved[cell] && helpedWith(cell, "standing")) {
             spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT, drowsy: 1, carIndex });
         }
     }
 
     return {
-        width: GRID_WIDTH, height, tiles, furniture, facing, carOf, adjacent, enterCost,
+        width: GRID_WIDTH, height, tiles, furniture, facing, carOf, adjacent, enterCost, stepScale,
         spots, exits, openDoors, platformCells, carComfort, carSpeed, units, platform,
     };
 };

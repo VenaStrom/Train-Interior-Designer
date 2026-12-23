@@ -9,8 +9,6 @@ export const TICKS_PER_SECOND = 10;
 /** Ticks an ordinary passenger takes to walk one cell. */
 export const BASE_STEP_TICKS = 4;
 
-/** How many times longer it takes to climb into a cell with a seat in it. */
-const SEAT_STEP = 2;
 /** How many times longer two people take to squeeze past each other than to walk a cell. */
 const SWAP_STEP = 3;
 /** Share of the platform that is full when the train pulls in. The rest of the crowd walks on behind them. */
@@ -349,10 +347,10 @@ export class StationSim {
     }
 
     private stepTime(passenger: Passenger, cell: number, scale: number): number {
-        const seat = (this.layout.enterCost[cell] ?? 1) > 1 ? SEAT_STEP : 1;
+        const slow = this.layout.stepScale[cell] ?? 1;
         const lighting = this.layout.carSpeed[this.layout.carOf[cell] ?? -1] ?? 1;
         const sleepy = passenger.state === "alighting" ? passenger.drowsy : 1;
-        return Math.max(1, Math.round(passenger.stepTicks * seat * scale * sleepy * this.slowdown / lighting));
+        return Math.max(1, Math.round(passenger.stepTicks * slow * scale * sleepy * this.slowdown / lighting));
     }
 
     private move(passenger: Passenger, cell: number, scale: number): void {
