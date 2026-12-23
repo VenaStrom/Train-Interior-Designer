@@ -10,7 +10,8 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Next up
 
-Nothing queued. Pull from the backlog.
+- **A bunk holds two people.** One cell, two berths. Starts once passengers staying aboard is merged, because both change how
+  the simulation keeps track of who is where.
 
 ## Waiting on you
 
@@ -51,7 +52,7 @@ Nothing queued. Pull from the backlog.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
 - Seat backs, passable tables, the reach of flower pots, waiting marks and the fixed step choice did not move end money for these bots.
-- **Waiting marks hardly matter yet**: about 0.1 to 2 seconds a stop. Letting people stand in front of the doors where there are none would make them count.
+- **Waiting marks hardly matter**: about a second a stop, even with the crowd standing in front of the doors where there are none.
 - **Bunks pay back very slowly**: about 18 to 35 more a day for 16 of them, with over 40% fewer boarders because places stay taken.
 - **No bot buys walkways**, so what they do for money over a run is unmeasured.
 
@@ -70,6 +71,7 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Without waiting marks the crowd stands in front of the doors** as the train pulls in, as well as pushing into the doorway.
 - **Walkway tiles**: a cheap floor marking, key 7. People go up to twice as far to stay on one, and nobody stands on one. *(from notes.md)*
 - **Waiting marks by the doors**, a station attribute shown on the line picker, in the timetable and on the platform. Where there
   are none, people boarding push into the doorway. They shorten a stop by about 0.1 to 2 seconds. *(from notes.md)*
