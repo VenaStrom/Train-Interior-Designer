@@ -28,6 +28,11 @@ const DOOR_COURTESY_ROWS = 3;
 const COURTESY_PATIENCE = 40;
 /** Ticks two people stay stuck behind each other before one shoves past. Only ever breaks a knot. */
 const SHOVE_PATIENCE = 50;
+/**
+ * Chance per tick that one of them then does. Shoving at a fixed moment lets two pairs swap to and fro in step for ever,
+ * each busy whenever the other could have got past.
+ */
+const SHOVE_CHANCE = 0.1;
 /** How much nearer, in what the path there costs, a spot has to be to beat one that is a full point more comfortable: a hundred cells of open floor. */
 const COMFORT_PULL = 100 * FLOOR_COST;
 
@@ -465,7 +470,7 @@ export class StationSim {
             headOn = (field[passenger.cell] ?? UNREACHABLE) < (field[other.cell] ?? UNREACHABLE);
         }
         const knot = passenger.blockedTicks > SHOVE_PATIENCE && other.blockedTicks > SHOVE_PATIENCE;
-        if (!resting && !headOn && !knot) return false;
+        if (!resting && !headOn && !(knot && this.rng() < SHOVE_CHANCE)) return false;
         // Nobody is shoved off the train or onto it
         if (!headOn && (this.layout.tiles[cell] === "platform") !== (this.layout.tiles[passenger.cell] === "platform")) return false;
 

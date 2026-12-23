@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE } from "../catalogue";
-import { makeRng, randInt, shuffle } from "../rng";
+import { makeRng, pick, randInt, shuffle } from "../rng";
 import type { Car, Facing, Train } from "../train";
 import { CENTRE, FACINGS, STEP, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
 import type { Layout, Platform } from "./layout";
@@ -572,6 +572,28 @@ describe("a busy station", () => {
             }
         }
     }, 60_000);
+
+    it("settles in cars furnished at random, where two pairs of people could swap to and fro in step for ever", () => {
+        const items = Object.keys(FURNITURE) as FurnitureKind[];
+        // Out of a quarter of a million seeds tried, these are some that jammed while people shoved past each other at a fixed moment.
+        // Such cars are slow going even so, with bunks and tables to climb over everywhere
+        for (const seed of [3827, 7226, 31136, 95276]) {
+            const rng = makeRng(seed);
+            const car = makeCar(1, "cargo");
+            for (let y = 0; y < CARS.cargo.length; y++) {
+                for (let x = 0; x < TRAIN_WIDTH; x++) {
+                    if (!canBuild("cargo", x, y) || rng() >= 0.7) continue;
+                    car.cells[y * TRAIN_WIDTH + x] = pick(rng, items);
+                    car.facing[y * TRAIN_WIDTH + x] = pick(rng, FACINGS);
+                }
+            }
+            const layout = buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+            const withPace = (passenger: Passenger): Passenger => ({ ...passenger, stepTicks: randInt(rng, BASE_STEP_TICKS - 1, BASE_STEP_TICKS + 1) });
+            const aboard = riders(layout, layout.spots.length, 0).map(withPace);
+            const crowd = Array.from({ length: 60 }, (_, i) => withPace(makePassenger(1000 + i, 2, 10, BASE_STEP_TICKS)));
+            runToRest(new StationSim(layout, aboard, crowd, makeRng(seed), 1, false), true, 4 * TICK_CAP);
+        }
+    });
 
     it("keeps people waiting to board out of a doorway while someone is about to come out of it", () => {
         // Nobody runs out of patience this early, so every step into a doorway has to be a polite one
