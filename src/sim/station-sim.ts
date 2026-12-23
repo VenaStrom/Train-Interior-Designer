@@ -13,14 +13,19 @@ export const BASE_STEP_TICKS = 4;
 
 /** How many times longer two people take to squeeze past each other than to walk a cell. */
 const SWAP_STEP = 3;
+/** The same in a doorway, where there is no room to step aside. What makes a crowd that pushes in while others come out cost time. */
+const DOORWAY_SWAP_STEP = 5;
 /** Share of the platform that is full when the train pulls in. The rest of the crowd walks on behind them. */
 const PLATFORM_FILL = 0.6;
 /** People let onto the platform per tick while there is still a crowd outside. */
 const SPAWNS_PER_TICK = 2;
 /** Rows either side of a door that someone waiting to board keeps clear for people getting off. */
 const DOOR_COURTESY_ROWS = 3;
-/** Ticks someone waits at a door for people getting off before pushing in regardless. */
-const COURTESY_PATIENCE = 80;
+/**
+ * Ticks someone waits by a door for people getting off before pushing in regardless. Decides how much waiting marks
+ * are worth: with less the crowd gives up while the car is still emptying, with more nearly everyone waits to the end.
+ */
+const COURTESY_PATIENCE = 40;
 /** Ticks two people stay stuck behind each other before one shoves past. Only ever breaks a knot. */
 const SHOVE_PATIENCE = 50;
 /** How much nearer, in what the path there costs, a spot has to be to beat one that is a full point more comfortable: a hundred cells of open floor. */
@@ -467,8 +472,10 @@ export class StationSim {
         const from = passenger.cell;
         this.occupant[from] = null;
         this.occupant[cell] = null;
-        this.move(passenger, cell, SWAP_STEP);
-        this.move(other, from, SWAP_STEP);
+        const inDoorway = this.doorway[from] !== -1 || this.doorway[cell] !== -1;
+        const scale = inDoorway ? DOORWAY_SWAP_STEP : SWAP_STEP;
+        this.move(passenger, cell, scale);
+        this.move(other, from, scale);
         // Whoever was in their place walks back to it once the way is clear
         if (resting) other.state = "boarding";
         return true;

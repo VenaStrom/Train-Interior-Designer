@@ -575,7 +575,7 @@ describe("a busy station", () => {
 
     it("keeps people waiting to board out of a doorway while someone is about to come out of it", () => {
         // Nobody runs out of patience this early, so every step into a doorway has to be a polite one
-        const EARLY = 60;
+        const EARLY = 40;
         const rude: string[] = [];
         let waited = 0;
         for (const seed of [1, 2, 3, 4]) {
@@ -637,6 +637,41 @@ describe("a busy station", () => {
     ])("takes at least a fifth longer at a busy stop without waiting marks on %s", (_name, train, stop) => {
         expect(ticksOver(train, false, stop)).toBeGreaterThan(1.2 * ticksOver(train, true, stop));
     }, 60_000);
+
+    it("takes about as long at a quiet stop with waiting marks as without: within three seconds, where a busy one is ten apart", () => {
+        /** How many ticks more an average stop takes without marks. */
+        const extra = (stop: { aboard: number; off: number; on: number }): number =>
+            (ticksOver(FULL_CAR, false, stop) - ticksOver(FULL_CAR, true, stop)) / SEEDS_EACH;
+        for (const quiet of [{ aboard: 16, off: 2, on: 5 }, { aboard: 12, off: 3, on: 6 }]) {
+            expect(Math.abs(extra(quiet))).toBeLessThan(3 * TICKS_PER_SECOND);
+        }
+        expect(extra({ aboard: 30, off: 12, on: 22 })).toBeGreaterThan(10 * TICKS_PER_SECOND);
+    });
+
+    it("takes people longer to squeeze past each other in a doorway than anywhere else", () => {
+        /** Ticks each change of places took, for every tick a step takes the one who made it. Over open floor only. */
+        const took: { doorway: number[]; elsewhere: number[] } = { doorway: [], elsewhere: [] };
+        for (const seed of [1, 2, 3]) {
+            const layout = buildLayout(starterTrain(), { side: "left", length: 30 });
+            const doorways = new Set(layout.openDoors.flatMap(door => [door, door - 1]));
+            const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(30, seed), makeRng(seed), 1, false);
+            while (!sim.settledDown && sim.tick < TICK_CAP) {
+                const whoWasAt = new Map(sim.passengers.filter(p => p.state !== "gone").map(p => [p.cell, p]));
+                const before = new Map(sim.passengers.map(p => [p, p.cell]));
+                sim.step();
+                for (const passenger of sim.passengers) {
+                    const was = before.get(passenger);
+                    if (was === undefined || was === passenger.cell || whoWasAt.get(passenger.cell)?.cell !== was) continue;
+                    if (layout.stepScale[passenger.cell] !== 1) continue;
+                    const where = doorways.has(was) || doorways.has(passenger.cell) ? "doorway" : "elsewhere";
+                    took[where].push((passenger.moveEnd - passenger.moveStart) / passenger.stepTicks);
+                }
+            }
+        }
+        expect(took.doorway.length).toBeGreaterThan(0);
+        expect(took.elsewhere.length).toBeGreaterThan(0);
+        expect(Math.min(...took.doorway)).toBeGreaterThan(Math.max(...took.elsewhere));
+    });
 
     it("leaves the way out of every door clear across the platform where there are waiting marks", () => {
         /** How often someone boarding stood in the row of a door, before anyone has run out of patience or finished getting off. */
