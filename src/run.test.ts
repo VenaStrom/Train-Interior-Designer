@@ -4,8 +4,9 @@ import { START_MONEY } from "./economy";
 import type { Store } from "./run";
 import {
     MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, loadRun, moveCar, newRun,
-    offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay,
+    offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay, turnFurniture,
 } from "./run";
+import { facingAt } from "./train";
 
 const memoryStore = (): Store & { data: Map<string, string> } => {
     const data = new Map<string, string>();
@@ -54,6 +55,25 @@ describe("the workshop", () => {
         placeFurniture(run, 0, 0, 0, "seat");
         placeFurniture(run, 0, 0, 0, "comfy");
         expect(run.money).toBe(START_MONEY - FURNITURE.comfy.price);
+    });
+
+    it("places furniture the way it is told to face, and turns what is there for free", () => {
+        const run = newRun(1);
+        const car = run.train.cars[0];
+        if (!car) throw new Error("The run has no car");
+        expect(placeFurniture(run, 0, 0, 0, "seat", "left")).toBe(true);
+        expect(facingAt(car, 0, 0)).toBe("left");
+        const money = run.money;
+        expect(placeFurniture(run, 0, 0, 0, "seat", "left")).toBe(false);
+        expect(placeFurniture(run, 0, 0, 0, "seat", "backward")).toBe(true);
+        expect(facingAt(car, 0, 0)).toBe("backward");
+        expect(turnFurniture(run, 0, 0, 0)).toBe("left");
+        expect(turnFurniture(run, 0, 0, 0, -1)).toBe("backward");
+        expect(run.money).toBe(money);
+        // An empty cell has nothing to turn, and a cleared one forgets which way it faced
+        expect(turnFurniture(run, 0, 1, 0)).toBeNull();
+        clearFurniture(run, 0, 0, 0);
+        expect(facingAt(car, 0, 0)).toBe("forward");
     });
 
     it("will not build on a door, on a gangway end, or without the money", () => {
@@ -160,7 +180,7 @@ describe("saving", () => {
         const run = newRun(9);
         run.money = 5000;
         buyCar(run, "subway");
-        placeFurniture(run, 1, 1, 1, "bunk");
+        placeFurniture(run, 1, 1, 1, "bunk", "right");
         setLighting(run, 1, "cold");
         saveRun(store, run);
         expect(loadRun(store)).toEqual(run);
@@ -182,10 +202,25 @@ describe("saving", () => {
         store.setItem(key, "{not json");
         expect(loadRun(store)).toBeNull();
 
-        store.setItem(key, text.replace('"version":1', '"version":0'));
+        store.setItem(key, text.replace('"version":2', '"version":0'));
         expect(loadRun(store)).toBeNull();
 
         store.setItem(key, text.replace('"seat"', '"throne"'));
         expect(loadRun(store)).toBeNull();
+
+        store.setItem(key, text.replace('"forward"', '"sideways"'));
+        expect(loadRun(store)).toBeNull();
+    });
+
+    it("brings a save from before furniture had a facing up to date", () => {
+        const store = memoryStore();
+        const run = newRun(9);
+        saveRun(store, run);
+        const [key, text] = [...store.data.entries()][0] ?? ["", ""];
+        const old = JSON.parse(text) as { version: number; train: { cars: { facing?: unknown }[] } };
+        old.version = 1;
+        for (const car of old.train.cars) delete car.facing;
+        store.setItem(key, JSON.stringify(old));
+        expect(loadRun(store)).toEqual(run);
     });
 });

@@ -6,11 +6,11 @@ import { MAX_PRICE, MIN_PRICE, START_MONEY, START_POPULARITY, START_PRICE } from
 import { clamp, makeRng, mixSeed } from "./rng";
 import type { DayEvent, Route } from "./route";
 import { generateOffers, rollEvent } from "./route";
-import type { Car, Train } from "./train";
-import { TRAIN_WIDTH, canBuild, carResale, cellAt, locoResale, makeCar, starterTrain } from "./train";
+import type { Car, Facing, Train } from "./train";
+import { FACINGS, TRAIN_WIDTH, canBuild, carResale, cellAt, facingAt, locoResale, makeCar, starterTrain, turned } from "./train";
 
-/** Bumped whenever a saved run from before would no longer load correctly. */
-const SAVE_VERSION = 1;
+/** Bumped whenever a saved run from before would no longer load as it is. */
+const SAVE_VERSION = 2;
 const SAVE_KEY = "train-rogue-run";
 
 export const MAX_CARS = 8;
@@ -134,17 +134,30 @@ export const moveCar = (run: RunState, index: number, by: number): boolean => mo
 
 export const moveLoco = (run: RunState, index: number, by: number): boolean => moveIn(run.train.locos, index, by);
 
-/** Puts furniture in a cell. Whatever was there is handed back at full price first. */
-export const placeFurniture = (run: RunState, carIndex: number, x: number, y: number, kind: FurnitureKind): boolean => {
+/**
+ * Puts furniture in a cell, facing the given way. Whatever was there is handed back at full price first,
+ * so placing the same thing again only turns it, for free.
+ */
+export const placeFurniture = (run: RunState, carIndex: number, x: number, y: number, kind: FurnitureKind, facing: Facing = "forward"): boolean => {
     const car = run.train.cars[carIndex];
     if (!car || !canBuild(car.kind, x, y)) return false;
     const old = cellAt(car, x, y);
-    if (old === kind) return false;
+    if (old === kind && facingAt(car, x, y) === facing) return false;
     const cost = FURNITURE[kind].price - (old ? FURNITURE[old].price : 0);
     if (run.money < cost) return false;
     run.money -= cost;
     car.cells[y * TRAIN_WIDTH + x] = kind;
+    car.facing[y * TRAIN_WIDTH + x] = facing;
     return true;
+};
+
+/** Turns what is in a cell a quarter clockwise, or the other way for a negative `by`. Returns the way it now faces, or null when the cell is empty. */
+export const turnFurniture = (run: RunState, carIndex: number, x: number, y: number, by = 1): Facing | null => {
+    const car = run.train.cars[carIndex];
+    if (!car || !cellAt(car, x, y)) return null;
+    const facing = turned(facingAt(car, x, y), by);
+    car.facing[y * TRAIN_WIDTH + x] = facing;
+    return facing;
 };
 
 export const clearFurniture = (run: RunState, carIndex: number, x: number, y: number): boolean => {
@@ -153,6 +166,7 @@ export const clearFurniture = (run: RunState, carIndex: number, x: number, y: nu
     if (!car || !old) return false;
     run.money += FURNITURE[old].price;
     car.cells[y * TRAIN_WIDTH + x] = null;
+    car.facing[y * TRAIN_WIDTH + x] = "forward";
     return true;
 };
 
@@ -187,10 +201,20 @@ const isCar = (value: unknown): value is Car => {
     const car = value as Partial<Car>;
     if (typeof car.id !== "number" || !isOneOf(CAR_KINDS, car.kind) || !isOneOf(LIGHTING_KINDS, car.lighting)) return false;
     if (!Array.isArray(car.cells) || car.cells.length !== TRAIN_WIDTH * CARS[car.kind].length) return false;
-    return car.cells.every(cell => cell === null || isOneOf(FURNITURE_KINDS, cell));
+    if (!car.cells.every(cell => cell === null || isOneOf(FURNITURE_KINDS, cell))) return false;
+    return Array.isArray(car.facing) && car.facing.length === car.cells.length && car.facing.every(facing => isOneOf(FACINGS, facing));
 };
 
-/** Reads the saved run back. Anything missing, damaged or from another version counts as no save at all. */
+/** Saves from version 1 had no facings. Everything in them faced forward, so that is what they are given. */
+const faceForward = (train: unknown): void => {
+    const cars: unknown = (train as Partial<Train> | undefined)?.cars;
+    if (!Array.isArray(cars)) return;
+    for (const car of cars as (Partial<Car> | null)[]) {
+        if (car && Array.isArray(car.cells) && car.facing === undefined) car.facing = car.cells.map((): Facing => "forward");
+    }
+};
+
+/** Reads the saved run back. Anything missing, damaged or from a version it cannot bring up to date counts as no save at all. */
 export const loadRun = (store: Store): RunState | null => {
     const text = store.getItem(SAVE_KEY);
     if (!text) return null;
@@ -203,6 +227,10 @@ export const loadRun = (store: Store): RunState | null => {
     }
     if (typeof data !== "object" || data === null) return null;
     const run = data as Partial<RunState>;
+    if (run.version === 1) {
+        faceForward(run.train);
+        run.version = SAVE_VERSION;
+    }
     const numbers = [run.seed, run.month, run.money, run.popularity, run.price, run.nextCarId, run.routeChoice];
     if (run.version !== SAVE_VERSION || !numbers.every(n => typeof n === "number" && Number.isFinite(n))) return null;
     const train = run.train as Partial<Train> | undefined;

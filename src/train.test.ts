@@ -4,7 +4,7 @@ import { CARS, CAR_KINDS, FURNITURE, LOCOS } from "./catalogue";
 import type { Train } from "./train";
 import {
     CENTRE, MAX_SPEED, MIN_SPEED, TRAIN_WIDTH,
-    canBuild, carResale, cellAt, dailyUpkeep, furnitureValue, locoResale, makeCar, powerOf, speedFactor, starterTrain, trainLength, unitsOf, weightOf,
+    canBuild, carResale, cellAt, dailyUpkeep, furnitureValue, locoResale, makeCar, powerOf, speedFactor, starterTrain, trainLength, turned, unitsOf, weightOf,
 } from "./train";
 
 const trainOf = (locos: Train["locos"], ...cars: CarKind[]): Train => ({ locos, cars: cars.map((kind, i) => makeCar(i + 1, kind)) });
@@ -94,6 +94,16 @@ describe("money in the train", () => {
 
     it("charges upkeep for every vehicle", () => {
         expect(dailyUpkeep(trainOf(["basic", "cargo"], "subway", "cargo"))).toBe(LOCOS.basic.upkeep + LOCOS.cargo.upkeep + CARS.subway.upkeep + CARS.cargo.upkeep);
+    });
+});
+
+describe("facings", () => {
+    it("turn clockwise seen from above, and come back round either way", () => {
+        expect(turned("forward")).toBe("right");
+        expect(turned("left")).toBe("forward");
+        expect(turned("forward", -1)).toBe("left");
+        expect(turned("right", 2)).toBe("left");
+        expect(turned("backward", 4)).toBe("backward");
     });
 });
 

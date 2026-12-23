@@ -9,12 +9,30 @@ export const CENTRE = 2;
 /** Rows between two coupled vehicles. */
 export const COUPLING = 1;
 
+export const FACINGS = ["forward", "right", "backward", "left"] as const;
+/** Which way a piece of furniture faces. Sides are as seen from above with the front of the train at the top. */
+export type Facing = typeof FACINGS[number];
+
+/** The facing a number of quarter turns on, clockwise seen from above. */
+export const turned = (facing: Facing, by = 1): Facing =>
+    FACINGS[((FACINGS.indexOf(facing) + by) % FACINGS.length + FACINGS.length) % FACINGS.length] ?? facing;
+
+/** The step from a cell to the one behind whatever faces this way in it, in columns and rows. */
+export const BEHIND: Record<Facing, readonly [x: number, y: number]> = {
+    forward: [0, 1],
+    right: [-1, 0],
+    backward: [0, -1],
+    left: [1, 0],
+};
+
 export type Car = {
     id: number;
     kind: CarKind;
     lighting: LightingKind;
     /** Row by row from the front of the car, TRAIN_WIDTH cells a row. */
     cells: (FurnitureKind | null)[];
+    /** Which way the furniture in each cell faces. Means nothing where the cell is empty. */
+    facing: Facing[];
 };
 
 /** Locomotives lead, in order, then the cars. */
@@ -28,9 +46,12 @@ export const makeCar = (id: number, kind: CarKind): Car => ({
     kind,
     lighting: "neutral",
     cells: new Array<FurnitureKind | null>(TRAIN_WIDTH * CARS[kind].length).fill(null),
+    facing: new Array<Facing>(TRAIN_WIDTH * CARS[kind].length).fill("forward"),
 });
 
 export const cellAt = (car: Car, x: number, y: number): FurnitureKind | null => car.cells[y * TRAIN_WIDTH + x] ?? null;
+
+export const facingAt = (car: Car, x: number, y: number): Facing => car.facing[y * TRAIN_WIDTH + x] ?? "forward";
 
 export const isDoor = (kind: CarKind, x: number, y: number): boolean =>
     (x === 0 || x === TRAIN_WIDTH - 1) && CARS[kind].doorRows.includes(y);
@@ -107,7 +128,7 @@ export const dailyUpkeep = (train: Train): number =>
     train.locos.reduce((sum, kind) => sum + LOCOS[kind].upkeep, 0)
     + train.cars.reduce((sum, car) => sum + CARS[car.kind].upkeep, 0);
 
-/** What every run starts with: one locomotive and one car with sixteen seats in it. */
+/** What every run starts with: one locomotive and one car with sixteen seats in it, all facing the way the train goes. */
 export const starterTrain = (): Train => {
     const car = makeCar(1, "basic");
     for (let y = 3; y <= 6; y++) {

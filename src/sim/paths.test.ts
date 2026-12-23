@@ -8,10 +8,13 @@ import { UNREACHABLE, distanceField } from "./paths";
 const FIRST = 9;
 const at = (x: number, y: number): number => cellOf(TRAIN_X + x, FIRST + y);
 
-/** A car whose row 5 is filled right across. */
+/** A car whose row 5 is filled right across. Seats face sideways, so their backs are not in the way along the car. */
 const carWithRow = (kind: "seat" | "table"): Car => {
     const car = makeCar(1, "basic");
-    for (let x = 0; x < TRAIN_WIDTH; x++) car.cells[5 * TRAIN_WIDTH + x] = kind;
+    for (let x = 0; x < TRAIN_WIDTH; x++) {
+        car.cells[5 * TRAIN_WIDTH + x] = kind;
+        car.facing[5 * TRAIN_WIDTH + x] = "right";
+    }
     return car;
 };
 

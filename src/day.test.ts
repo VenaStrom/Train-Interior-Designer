@@ -125,7 +125,11 @@ describe("people taken past their stop", () => {
 
     it("lets people stuck behind a shut door off at the next stop", () => {
         const car = makeCar(1, "cargo");
-        for (let x = 0; x < TRAIN_WIDTH; x++) car.cells[x] = "seat";
+        // Backs to the end wall, or nobody could get into them
+        for (let x = 0; x < TRAIN_WIDTH; x++) {
+            car.cells[x] = "seat";
+            car.facing[x] = "backward";
+        }
         const train: Train = { locos: ["basic"], cars: [car] };
         // The cargo car's door is in row 17, which the middle platform does not reach
         const route = lineOf(station("A", 30, 12), station("B", 12, 0), station("C", 30, 0), station("D", 30, 0));

@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
 import { FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
-import type { Car } from "../train";
-import { CENTRE, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
+import type { Car, Facing } from "../train";
+import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
 import {
     GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
     buildLayout, cellOf, cellX, cellY, inspectTrain,
 } from "./layout";
 
-type Item = [x: number, y: number, kind: FurnitureKind];
+type Item = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
 
 const carWith = (id: number, kind: CarKind, items: Item[] = []): Car => {
     const car = makeCar(id, kind);
-    for (const [x, y, item] of items) car.cells[y * TRAIN_WIDTH + x] = item;
+    for (const [x, y, item, facing] of items) {
+        car.cells[y * TRAIN_WIDTH + x] = item;
+        car.facing[y * TRAIN_WIDTH + x] = facing ?? "forward";
+    }
     return car;
 };
 
@@ -114,11 +117,32 @@ describe("walking", () => {
         }
     });
 
-    it("lets people through a seat at a higher cost", () => {
+    it("lets people through a seat at a higher cost, but not over its back", () => {
         const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "seat"]])] }, null);
-        expect(layout.adjacent[inTrain(FIRST, 2, 5)]).toHaveLength(4);
-        expect(layout.enterCost[inTrain(FIRST, 2, 5)]).toBe(SEAT_COST);
+        const seat = inTrain(FIRST, 2, 5);
+        // Facing forward, so the back is towards row 6
+        expect([...layout.adjacent[seat] ?? []].sort()).toEqual([inTrain(FIRST, 2, 4), inTrain(FIRST, 1, 5), inTrain(FIRST, 3, 5)].sort());
+        expect(layout.adjacent[inTrain(FIRST, 2, 6)]).not.toContain(seat);
+        expect(layout.enterCost[seat]).toBe(SEAT_COST);
         expect(layout.enterCost[inTrain(FIRST, 2, 6)]).toBe(1);
+    });
+
+    it("puts the wall behind a seat whichever way it is turned", () => {
+        const behind: Record<Facing, [x: number, y: number]> = { forward: [2, 6], right: [1, 5], backward: [2, 4], left: [3, 5] };
+        for (const facing of FACINGS) {
+            const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "comfy", facing]])] }, null);
+            const seat = inTrain(FIRST, 2, 5);
+            const walled = inTrain(FIRST, ...behind[facing]);
+            expect(layout.facing[seat]).toBe(facing);
+            expect(layout.adjacent[seat]).toHaveLength(3);
+            expect(layout.adjacent[seat]).not.toContain(walled);
+            expect(layout.adjacent[walled]).not.toContain(seat);
+        }
+    });
+
+    it("gives a bunk no back", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "bunk", "left"]])] }, null);
+        expect(layout.adjacent[inTrain(FIRST, 2, 5)]).toHaveLength(4);
     });
 
     it("makes every step possible in both directions and none into a locomotive or thin air", () => {
@@ -188,6 +212,15 @@ describe("inspectTrain", () => {
     it("counts a seat walled in by tables as cut off", () => {
         const car = carWith(1, "basic", [[0, 5, "seat"], [0, 4, "table"], [1, 5, "table"], [0, 6, "table"], [4, 5, "seat"]]);
         expect(inspectTrain({ locos: ["basic"], cars: [car] })).toEqual([{ seats: 1, standing: 0, cutOff: 1 }]);
+    });
+
+    it("counts a seat that can only be reached over its own back as cut off", () => {
+        const boxed: Item[] = [[0, 4, "table"], [0, 6, "table"]];
+        const open = carWith(1, "basic", [...boxed, [0, 5, "seat", "right"]]);
+        expect(inspectTrain({ locos: ["basic"], cars: [open] })).toEqual([{ seats: 1, standing: 0, cutOff: 0 }]);
+        // Turned to face the wall, the only way in is across its back
+        const shut = carWith(1, "basic", [...boxed, [0, 5, "seat", "left"]]);
+        expect(inspectTrain({ locos: ["basic"], cars: [shut] })).toEqual([{ seats: 0, standing: 0, cutOff: 1 }]);
     });
 
     it("counts standing room apart from seats, car by car", () => {
