@@ -2,7 +2,7 @@ import type { FurnitureKind } from "./catalogue";
 import { CARS, FURNITURE, LOCOS } from "./catalogue";
 import { COLOURS, FLOOR_TINT } from "./colours";
 import type { Layout, Place, TileKind } from "./sim/layout";
-import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge, seatAt } from "./sim/layout";
+import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge, seatsAt } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
 import type { Facing, Unit } from "./train";
@@ -290,16 +290,37 @@ const PASSENGER_COLOUR = {
 } as const;
 
 /** As much of a passenger as it takes to draw one. */
-export type Figure = Pick<Passenger, "state" | "stuck" | "cell" | "fromCell" | "moveStart" | "moveEnd" | "heading">;
+export type Figure = Pick<Passenger, "state" | "stuck" | "cell" | "fromCell" | "moveStart" | "moveEnd" | "heading" | "berth">;
 
-/** The people aboard overnight as figures to draw: each still in their seat and turned the way it faces. */
-export const sleepingFigures = (layout: Layout, overnight: readonly Place[]): Figure[] =>
-    overnight.flatMap((place): Figure[] => {
-        const spot = layout.spots[seatAt(layout, place)];
-        if (!spot) return [];
+/** The people aboard overnight as figures to draw: each still in their seat and turned the way it faces, two to a bunk in a berth each. */
+export const sleepingFigures = (layout: Layout, overnight: readonly Place[]): Figure[] => {
+    const taken = new Set<number>();
+    return overnight.flatMap((place): Figure[] => {
+        const index = seatsAt(layout, place).find(each => !taken.has(each));
+        const spot = index === undefined ? undefined : layout.spots[index];
+        if (index === undefined || !spot) return [];
+        taken.add(index);
         const { cell } = spot;
-        return [{ state: "settled", stuck: false, cell, fromCell: cell, moveStart: 0, moveEnd: 0, heading: layout.facing[cell] ?? "forward" }];
+        return [{
+            state: "settled", stuck: false, cell, fromCell: cell, moveStart: 0, moveEnd: 0,
+            heading: layout.facing[cell] ?? "forward", berth: spot.shared ? spot.berth : -1,
+        }];
     });
+};
+
+/** How much smaller someone lying in a berth is drawn, so that two fit their piece. A half keeps pixel art on whole pixels. */
+const BERTH_SCALE = 0.5;
+
+/**
+ * How far from the middle of its cell someone in a berth is drawn, in cells: a quarter to one side of the way the
+ * piece faces for the first berth, and to the other for the second, so that two lie side by side.
+ */
+export const berthShift = (berth: number, turns: number, sideways: boolean): [x: number, y: number] => {
+    if (berth < 0) return [0, 0];
+    const [aheadX, aheadY] = STEP[turned("forward", quartersOf(turns, sideways))];
+    const side = berth % 2 === 0 ? -0.25 : 0.25;
+    return [-aheadY * side, aheadX * side];
+};
 
 const colourOf = (passenger: Figure): string => passenger.stuck ? COLOURS.stuck : PASSENGER_COLOUR[passenger.state];
 
@@ -351,12 +372,21 @@ export const drawFigures = (ctx: CanvasRenderingContext2D, view: View, figures: 
         // The disc says what they are doing. Art for the person goes on top of it and leaves its rim showing
         const { frame, turns } = passengerLook(passenger, tick, id => spriteFor(id) !== undefined);
         const art = spriteFor(frame);
+        ctx.save();
+        if (passenger.berth >= 0) {
+            // Lying in a berth: half the size and off to one side, so the two in a bunk show apart
+            const [shiftX, shiftY] = berthShift(passenger.berth, turns, view.sideways);
+            ctx.translate(Math.round(centreX + shiftX * view.cell), Math.round(centreY + shiftY * view.cell));
+            ctx.scale(BERTH_SCALE, BERTH_SCALE);
+            ctx.translate(-centreX, -centreY);
+        }
         ctx.fillStyle = colourOf(passenger);
         ctx.beginPath();
         ctx.arc(centreX, centreY, view.cell * (art ? 0.44 : 0.33), 0, 2 * Math.PI);
         ctx.fill();
         if (art) drawSprite(ctx, view, frame, gridX, gridY, 1, 1, turns);
         else drawNose(ctx, view, turns, centreX, centreY);
+        ctx.restore();
     }
 };
 

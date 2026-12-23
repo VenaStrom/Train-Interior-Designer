@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "./render";
 import {
-    ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, scrollView, sleepingFigures, snapCell, toCanvas, toGrid, zoomFrom,
+    ART_CELL, ZOOM_STEPS, berthShift, fitView, passengerLook, quartersOf, scrollView, sleepingFigures, snapCell, toCanvas, toGrid, zoomFrom,
 } from "./render";
 import { TRAIN_X, buildLayout, cellOf } from "./sim/layout";
 import type { Facing } from "./train";
@@ -98,6 +98,34 @@ describe("people aboard overnight", () => {
             [cellOf(TRAIN_X, 12), "forward", "settled"], [cellOf(TRAIN_X + 3, 13), "left", "settled"],
         ]);
         for (const figure of figures) expect(passengerLook(figure, 0, () => true).frame).toBe("passenger");
+    });
+
+    it("lie two to a bunk, each in a berth, and no more than it holds", () => {
+        const train = starterTrain();
+        const car = train.cars[0];
+        if (!car) throw new Error("The starter train has no car");
+        car.cells[8 * TRAIN_WIDTH] = "bunk";
+        const place = { carId: 1, cell: 8 * TRAIN_WIDTH };
+        const figures = sleepingFigures(buildLayout(train, null), [place, place, place, { carId: 1, cell: 3 * TRAIN_WIDTH }]);
+        expect(figures.map(({ cell, berth }) => [cell, berth])).toEqual([
+            [cellOf(TRAIN_X, 17), 0], [cellOf(TRAIN_X, 17), 1], [cellOf(TRAIN_X, 12), -1],
+        ]);
+    });
+
+    it("draws the two in a bunk a quarter of a cell to either side of the way it faces, and everyone else in the middle", () => {
+        expect(berthShift(-1, 0, false)).toEqual([0, 0]);
+        for (const sideways of [false, true]) {
+            for (const facing of FACINGS) {
+                const turns = FACINGS.indexOf(facing);
+                const [aheadX, aheadY] = STEP[turned("forward", quartersOf(turns, sideways))];
+                const [oneX, oneY] = berthShift(0, turns, sideways);
+                const [twoX, twoY] = berthShift(1, turns, sideways);
+                expect(Math.hypot(oneX, oneY)).toBeCloseTo(0.25);
+                expect([twoX, twoY]).toEqual([-oneX, -oneY]);
+                // Across the way the piece faces, never along it
+                expect(oneX * aheadX + oneY * aheadY).toBeCloseTo(0);
+            }
+        }
     });
 
     it("are not drawn where there is no seat for them", () => {
