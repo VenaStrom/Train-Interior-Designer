@@ -166,6 +166,14 @@ export const drawBoost = (ctx: CanvasRenderingContext2D, view: View, gridX: numb
     ctx.globalAlpha = 1;
 };
 
+/** Outlines a block of cells that something reaches, faintly, so it shows how far it reaches. */
+export const drawReach = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number): void => {
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = COLOURS.boost;
+    frameCells(ctx, view, gridX, gridY, across, along, -2, 0);
+    ctx.globalAlpha = 1;
+};
+
 /** Marks the edges of a piece that nobody can step across. `strength` is 1 for the piece being pointed at, less for the ones around it. */
 export const drawWalls = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number, strength = 1): void => {
     ctx.globalAlpha = strength;

@@ -1,10 +1,10 @@
 import type { FurnitureKind } from "../catalogue";
-import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS, PLANT_LIMIT } from "../catalogue";
+import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS, PLANT_LIMIT, PLANT_RADIUS } from "../catalogue";
 import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ART_CELL, drawBoost, drawFurniture, drawLayout, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
+import { ART_CELL, drawBoost, drawFurniture, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -14,7 +14,7 @@ import {
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import type { Facing } from "../train";
 import {
-    FACINGS, STEP, TRAIN_WIDTH, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, STEP, TRAIN_WIDTH, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, potsNear, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
@@ -99,14 +99,21 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             const pointed = ghost && tool !== "remove" ? tool : cellAt(unit.car, hover.x, hover.y);
             const helps = pointed ? FURNITURE[pointed].helps : null;
 
-            // A flower pot does good to every seat in its car, unless the car already has all the pots that count
-            if (helps === "car") {
+            // A flower pot does good to every seat within its reach, unless that seat already has all the pots that count
+            if (helps === "around") {
                 const here = hover.y * TRAIN_WIDTH + hover.x;
-                const others = unit.car.cells.filter((kind, at) => kind && FURNITURE[kind].helps === "car" && at !== here).length;
-                unit.car.cells.forEach((kind, at) => {
-                    if (!kind || !FURNITURE[kind].sit) return;
-                    drawBoost(ctx, now, TRAIN_X + at % TRAIN_WIDTH, unit.offset + Math.floor(at / TRAIN_WIDTH), others < PLANT_LIMIT ? 1 : WOULD_HELP);
-                });
+                const left = Math.max(0, hover.x - PLANT_RADIUS);
+                const right = Math.min(TRAIN_WIDTH - 1, hover.x + PLANT_RADIUS);
+                const front = Math.max(0, hover.y - PLANT_RADIUS);
+                const back = Math.min(unit.length - 1, hover.y + PLANT_RADIUS);
+                drawReach(ctx, now, TRAIN_X + left, unit.offset + front, right - left + 1, back - front + 1);
+                for (let y = front; y <= back; y++) {
+                    for (let x = left; x <= right; x++) {
+                        const item = cellAt(unit.car, x, y);
+                        if (!item || !FURNITURE[item].sit) continue;
+                        drawBoost(ctx, now, TRAIN_X + x, unit.offset + y, potsNear(unit.car, x, y, here) < PLANT_LIMIT ? 1 : WOULD_HELP);
+                    }
+                }
             }
 
             // What it does for the four cells beside it: a table for seats, a pole for empty floor
