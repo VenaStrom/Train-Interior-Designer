@@ -11,7 +11,7 @@ import type { Unit } from "./train";
 export const ART_CELL = 16;
 
 /** The cell sizes the station view zooms through. Below one art cell the art is shrunk, above it every step is a whole multiple. */
-export const ZOOM_STEPS = [ART_CELL / 4, ART_CELL / 2, ART_CELL, ART_CELL * 2, ART_CELL * 3, ART_CELL * 4] as const;
+export const ZOOM_STEPS = [ART_CELL / 4, ART_CELL / 2, ART_CELL * 3 / 4, ART_CELL, ART_CELL * 2, ART_CELL * 3, ART_CELL * 4] as const;
 
 /** The largest zoom step that is no bigger than `cell`. */
 export const snapCell = (cell: number): number => {
@@ -189,21 +189,15 @@ export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: S
         const centreX = x + view.cell / 2;
         const centreY = y + view.cell / 2;
 
+        // The disc says what they are doing. Art for the person goes on top of it and leaves its rim showing
         const art = spriteFor("passenger");
-        if (art) {
-            ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(art, Math.round(x), Math.round(y), Math.round(view.cell), Math.round(view.cell));
-            // With art the body no longer shows what they are doing, so a pip does
-            ctx.fillStyle = colourOf(passenger);
-            ctx.beginPath();
-            ctx.arc(x + view.cell * 0.82, y + view.cell * 0.18, view.cell * 0.14, 0, 2 * Math.PI);
-            ctx.fill();
-            continue;
-        }
         ctx.fillStyle = colourOf(passenger);
         ctx.beginPath();
-        ctx.arc(centreX, centreY, view.cell * 0.33, 0, 2 * Math.PI);
+        ctx.arc(centreX, centreY, view.cell * (art ? 0.44 : 0.33), 0, 2 * Math.PI);
         ctx.fill();
+        if (!art) continue;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(art, Math.round(x), Math.round(y), Math.round(view.cell), Math.round(view.cell));
     }
 };
 

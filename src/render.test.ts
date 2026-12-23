@@ -29,7 +29,7 @@ describe("the view", () => {
 describe("cell sizes", () => {
     it("snaps down to a zoom step", () => {
         expect(snapCell(ART_CELL * 2 + 5)).toBe(ART_CELL * 2);
-        expect(snapCell(ART_CELL - 1)).toBe(ART_CELL / 2);
+        expect(snapCell(ART_CELL - 1)).toBe(ART_CELL * 3 / 4);
         expect(snapCell(0.5)).toBe(ZOOM_STEPS[0]);
         expect(snapCell(9999)).toBe(ZOOM_STEPS.at(-1));
     });
