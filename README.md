@@ -16,7 +16,7 @@ until a day ends with the money below zero. The run is saved in the browser afte
 
 | Where | Control |
 |---|---|
-| Workshop | Click or drag to place the selected furniture, right-click to remove, wheel to scroll the train, keys 1 to 6 pick furniture and X picks remove. R turns the piece under the cursor, or the next one to be placed, a quarter clockwise, and Shift+R turns it the other way |
+| Workshop | Click or drag to place the selected furniture, right-click to remove, wheel to scroll the train, keys 1 to 6 pick furniture and X picks remove. R turns the piece under the cursor, or the next one to be placed, a quarter clockwise, and Shift+R turns it the other way. Ctrl and the wheel, a touchpad pinch or the + and - keys zoom |
 | Station | Space pauses, keys 1 to 5 set the speed, Enter leaves the station, R turns the view, F fits it, the wheel, a touchpad pinch or the + and - keys zoom, drag pans |
 
 What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), six pieces of furniture,

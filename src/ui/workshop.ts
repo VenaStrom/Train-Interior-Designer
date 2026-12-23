@@ -4,7 +4,7 @@ import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ART_CELL, drawFurniture, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
+import { ART_CELL, drawFurniture, drawLayout, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -16,15 +16,18 @@ import type { Facing } from "../train";
 import {
     FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
-import { button, clock, el, heading, money, note, percent, row, sizeCanvas } from "./dom";
+import type { Tone } from "./dom";
+import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
 
 type Tool = FurnitureKind | "remove";
 
 /** The workshop always shows the train front up, so each facing has an arrow. */
 const ARROW: Record<Facing, string> = { forward: "^", right: ">", backward: "v", left: "<" };
 
-/** Pixels per cell. Fixed, so a long train scrolls instead of shrinking under the cursor, and twice the art so it stays crisp. */
-const CELL = ART_CELL * 2;
+/** Pixels per cell to begin with: twice the art, so it stays crisp. A long train scrolls instead of shrinking to fit. */
+const START_CELL = ART_CELL * 2;
+/** Zooming out stops here. Any smaller and the cells are too small to aim at. */
+const SMALLEST_CELL = ART_CELL;
 const TOP_MARGIN = 28;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
@@ -37,6 +40,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     let layout = buildLayout(run.train, null);
     let selected = layout.units.findIndex(unit => unit.type === "car");
     let scroll = 0;
+    let cell: number = START_CELL;
+    const stepsOf = wheelSteps();
     let painting: "place" | "clear" | null = null;
     let hint = "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
     const offers = offersFor(run);
@@ -52,8 +57,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     const route = (): Route | undefined => offers.routes[run.routeChoice];
 
     const view = (): View => ({
-        cell: CELL,
-        x: Math.round((stage.clientWidth - GRID_WIDTH * CELL) / 2),
+        cell,
+        x: Math.round((stage.clientWidth - GRID_WIDTH * cell) / 2),
         y: TOP_MARGIN - scroll,
         sideways: false,
     });
@@ -294,14 +299,33 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     const refresh = (): void => {
         layout = buildLayout(run.train, null);
         selected = Math.min(selected, layout.units.length - 1);
-        const most = Math.max(0, layout.height * CELL + 2 * TOP_MARGIN - stage.clientHeight);
-        scroll = Math.min(Math.max(0, scroll), most);
+        const most = Math.max(0, layout.height * cell + 2 * TOP_MARGIN - stage.clientHeight);
+        scroll = Math.round(Math.min(Math.max(0, scroll), most));
         renderTop();
         renderLeft();
         renderRight();
-        status.replaceChildren(el("span", { text: hint }));
+        showHint();
         draw();
         game.save();
+    };
+
+    /** Zooms a step in for a positive direction and out for a negative one. The row at height `y` of the canvas stays where it is. */
+    const zoom = (direction: number, y: number): void => {
+        const next = Math.max(SMALLEST_CELL, zoomFrom(cell, direction));
+        if (next === cell) return;
+        const row = (y - TOP_MARGIN + scroll) / cell;
+        cell = next;
+        scroll = row * cell - (y - TOP_MARGIN);
+        refresh();
+    };
+
+    const showHint = (tone?: Tone): void => {
+        status.replaceChildren(
+            el("span", { class: tone, text: hint }),
+            el("span", { class: "spacer" }),
+            button("-", () => zoom(-1, stage.clientHeight / 2), { title: "Zoom out. Also the - key, Ctrl and the wheel, or a pinch." }),
+            button("+", () => zoom(1, stage.clientHeight / 2), { title: "Zoom in. Also the + key, Ctrl and the wheel, or a pinch." }),
+        );
     };
 
     const under = (event: MouseEvent): ReturnType<typeof pickUnit> => {
@@ -332,7 +356,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         if (placeFurniture(run, unit.index, picked.x, picked.y, tool, facing)) refresh();
         else if (canBuild(unit.car.kind, picked.x, picked.y) && cellAt(unit.car, picked.x, picked.y) !== tool && run.money < FURNITURE[tool].price) {
             hint = "Not enough money for a " + FURNITURE[tool].name.toLowerCase() + ".";
-            status.replaceChildren(el("span", { class: "bad", text: hint }));
+            showHint("bad");
         }
     };
 
@@ -357,7 +381,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         if (painting) apply(picked, painting);
         else {
             hint = describe(picked);
-            status.replaceChildren(el("span", { text: hint }));
+            showHint();
         }
         if (moved) draw();
     };
@@ -378,6 +402,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     const onWheel = (event: WheelEvent): void => {
         event.preventDefault();
+        // The wheel alone runs along the train. With Ctrl, which is also how a touchpad pinch arrives, it zooms
+        if (event.ctrlKey) {
+            const direction = stepsOf(event);
+            if (direction !== 0) zoom(direction, event.clientY - canvas.getBoundingClientRect().top);
+            return;
+        }
         scroll += event.deltaY;
         refresh();
     };
@@ -385,6 +415,10 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     const onKey = (event: KeyboardEvent): void => {
         if (event.key === "r" || event.key === "R") {
             onTurn(event.shiftKey ? -1 : 1);
+            return;
+        }
+        if (event.key === "+" || event.key === "=" || event.key === "-") {
+            zoom(event.key === "-" ? -1 : 1, stage.clientHeight / 2);
             return;
         }
         const kind = FURNITURE_KINDS[Number(event.key) - 1];

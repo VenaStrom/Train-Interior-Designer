@@ -57,6 +57,31 @@ export const clock = (seconds: number): string => {
     return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
 };
 
+/** Wheel travel that zooms one step. A notch of a mouse wheel is about 100. */
+const WHEEL_PER_STEP = 60;
+/**
+ * The same for a pinch on a touchpad. The browser hands a pinch over as wheel events with ctrl held,
+ * and their numbers are far smaller: spreading the fingers to twice as far apart adds up to about 70.
+ */
+const PINCH_PER_STEP = 20;
+
+/**
+ * Turns wheel events into zoom steps. Zooming goes in whole steps so the art is never stretched unevenly,
+ * and a touchpad sends many small nudges, so the travel is added up: the answer is 1 to zoom in a step,
+ * -1 to zoom out, and 0 while there has not been enough of it yet.
+ */
+export const wheelSteps = (): ((event: WheelEvent) => number) => {
+    let travel = 0;
+    return (event): number => {
+        if (Math.sign(event.deltaY) !== Math.sign(travel)) travel = 0;
+        travel += event.deltaY;
+        if (Math.abs(travel) < (event.ctrlKey ? PINCH_PER_STEP : WHEEL_PER_STEP)) return 0;
+        const direction = -Math.sign(travel);
+        travel = 0;
+        return direction;
+    };
+};
+
 export type Surface = {
     ctx: CanvasRenderingContext2D;
     /** Size in CSS pixels, which is what everything draws in. */

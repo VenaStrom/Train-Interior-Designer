@@ -6,7 +6,7 @@ import { drawLayout, drawPassengers, fitView, zoomFrom } from "../render";
 import type { RunState } from "../run";
 import { startDay } from "../run";
 import { TICKS_PER_SECOND } from "../sim/station-sim";
-import { button, clock, el, money, percent, sizeCanvas } from "./dom";
+import { button, clock, el, money, percent, sizeCanvas, wheelSteps } from "./dom";
 
 export type StationOptions = {
     /** Ticks to run before the first frame, for looking at a busy platform straight away. */
@@ -20,13 +20,6 @@ const SPEEDS = [1, 2, 4, 8, 16] as const;
 const MAX_TICKS_PER_FRAME = 80;
 /** Ticks the doors stay open at the very least, so a stop with nothing to do can still be seen. */
 const SHORTEST_STOP = 15;
-/** Wheel travel that zooms one step. A notch of a mouse wheel is about 100. */
-const WHEEL_PER_STEP = 60;
-/**
- * The same for a pinch on a touchpad. The browser hands a pinch over as wheel events with ctrl held,
- * and their numbers are far smaller: spreading the fingers to twice as far apart adds up to about 70.
- */
-const PINCH_PER_STEP = 20;
 /** Milliseconds the picture holds still after pulling in, at normal speed. */
 const ARRIVAL_PAUSE = 900;
 
@@ -54,7 +47,7 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
     let frame = 0;
     let view: View | null = null;
     let dragging = false;
-    let wheel = 0;
+    const stepsOf = wheelSteps();
 
     const top = el("header", { class: "bar" });
     const stats = el("header", { class: "bar" });
@@ -203,13 +196,8 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
         const box = canvas.getBoundingClientRect();
         const x = event.clientX - box.left;
         const y = event.clientY - box.top;
-        // Zooming goes in whole steps so the art is never stretched unevenly. A touchpad sends many small nudges
-        if (Math.sign(event.deltaY) !== Math.sign(wheel)) wheel = 0;
-        wheel += event.deltaY;
-        if (Math.abs(wheel) < (event.ctrlKey ? PINCH_PER_STEP : WHEEL_PER_STEP)) return;
-        const towards = -wheel;
-        wheel = 0;
-        zoom(towards, x, y);
+        const direction = stepsOf(event);
+        if (direction !== 0) zoom(direction, x, y);
     };
     /** Zooms one step in for a positive direction and out for a negative one, keeping the given point of the canvas where it is. */
     const zoom = (direction: number, x: number, y: number): void => {
