@@ -255,6 +255,15 @@ describe("people staying aboard overnight", () => {
         expect(summary.tally.ratingSum).toBe(rateTrip({ comfort: person.comfort, willingness: person.willingness, price: PRICE, delay: 0, wronged: false }));
     });
 
+    it("wake two to a bunk, each in a berth of their own, and a third who has no berth there is left out", () => {
+        const bunk = 6 * TRAIN_WIDTH;
+        const day = nextDay(mixedTrain(), quiet(4), [sleeper({ cell: bunk }), sleeper({ cell: bunk }), sleeper({ cell: bunk })]);
+        expect(day.sim.passengers.map(p => p.berth).sort()).toEqual([0, 1]);
+        const { summary } = play(day);
+        expect(summary.tally).toMatchObject({ wokeAboard: 2, alighted: 2, stayedAboard: 0 });
+        expect(summary.ledger.tickets).toBe(2 * 2 * PRICE);
+    });
+
     it("never stay a second night: a trip past the end of the second line is cut there, and paid for only that far", () => {
         const day = nextDay(mixedTrain(), quiet(3), [sleeper({ stops: 5 })]);
         const { summary } = play(day);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
-import { EDGES, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
+import { EDGES, FURNITURE, FURNITURE_KINDS, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
 import type { Car, Facing } from "../train";
 import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
 import {
     FLOOR_COST, GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X, WALKWAY_COST,
-    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge, placeOf, seatAt,
+    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge, placeOf, seatAt, seatsAt,
 } from "./layout";
 
 type Item = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
@@ -240,7 +240,14 @@ describe("spots", () => {
 
     it("makes a spot of everything people can sit or lie in", () => {
         const { spots } = layoutOf([0, 4, "seat"], [0, 5, "comfy"], [0, 6, "bunk"]);
-        expect(spots.map(spot => spot.furniture)).toEqual(["seat", "comfy", "bunk"]);
+        // A bunk is two places in the one cell
+        expect(spots.map(spot => spot.furniture)).toEqual(["seat", "comfy", "bunk", "bunk"]);
+        expect(spots.map(spot => [spot.berth, spot.shared])).toEqual([[0, false], [0, false], [0, true], [1, true]]);
+        expect(spots[2]?.cell).toBe(spots[3]?.cell);
+        for (const kind of FURNITURE_KINDS) {
+            expect(FURNITURE[kind].holds > 0, kind).toBe(FURNITURE[kind].sit);
+            expect(layoutOf([0, 4, kind]).spots.filter(spot => spot.kind === "seat"), kind).toHaveLength(FURNITURE[kind].holds);
+        }
         for (const spot of spots) {
             expect(spot.kind).toBe("seat");
             expect(spot.comfort).toBe(FURNITURE[spot.furniture ?? "pole"].comfort);
@@ -321,9 +328,11 @@ describe("a place in a car", () => {
         const before = buildLayout({ locos: ["basic"], cars: [front, back] }, null);
         const after = buildLayout({ locos: ["basic", "cargo"], cars: [back, front] }, { side: "left", length: 60 });
         const places = before.spots.map(spot => placeOf(before, spot));
-        expect(places).toEqual([
-            { carId: 7, cell: 5 * TRAIN_WIDTH }, { carId: 7, cell: 6 * TRAIN_WIDTH + 4 }, { carId: 3, cell: 2 * TRAIN_WIDTH + 1 },
-        ]);
+        const bunk = { carId: 7, cell: 6 * TRAIN_WIDTH + 4 };
+        expect(places).toEqual([{ carId: 7, cell: 5 * TRAIN_WIDTH }, bunk, bunk, { carId: 3, cell: 2 * TRAIN_WIDTH + 1 }]);
+        // Both berths of the bunk are found, and they are different places to be in
+        expect(seatsAt(after, bunk).map(index => after.spots[index]?.berth)).toEqual([0, 1]);
+        expect(seatsAt(after, { carId: 7, cell: 0 })).toEqual([]);
         for (const place of places) {
             const spot = after.spots[seatAt(after, place)];
             expect(spot && placeOf(after, spot)).toEqual(place);

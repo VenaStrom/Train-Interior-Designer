@@ -7,7 +7,7 @@ import { randInt, randNormal, randRange } from "./rng";
 import type { DayEvent, Route, Station } from "./route";
 import { noEvent } from "./route";
 import type { Place } from "./sim/layout";
-import { buildLayout, placeOf, seatAt } from "./sim/layout";
+import { buildLayout, placeOf, seatsAt } from "./sim/layout";
 import type { Passenger } from "./sim/station-sim";
 import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, makePassenger } from "./sim/station-sim";
 import type { Train } from "./train";
@@ -256,8 +256,9 @@ export class Day {
         const furthest = this.route.stations.length - 1;
         const taken = new Set<number>();
         for (const person of people) {
-            const spot = seatAt(layout, person);
-            if (spot === -1 || taken.has(spot)) continue;
+            // Two people in one bunk have the same place, and each gets a berth of it
+            const spot = seatsAt(layout, person).find(each => !taken.has(each));
+            if (spot === undefined) continue;
             taken.add(spot);
             const stops = Math.min(person.stops, furthest);
             const passenger = makePassenger(this.nextId++, stops, person.willingness, person.stepTicks, furthest, person.price);

@@ -47,6 +47,11 @@ export type Passenger = {
     heading: Facing;
     /** Index of their place in the layout's spots, or -1. */
     spot: number;
+    /**
+     * The berth they are lying in, when their place is in a piece that holds several, and -1 otherwise. Someone in
+     * a berth takes up no cell: others stand in the piece's cell and step through it, and to get up they have to wait for it.
+     */
+    berth: number;
     /** Stations still to pass before theirs. At 0 they want off here. More than the line has left when they are staying aboard overnight. */
     stopsLeft: number;
     /** Stops they came to the station to travel. May be more than the line has. */
@@ -77,7 +82,7 @@ export type Passenger = {
 };
 
 export const makePassenger = (id: number, stops: number, willingness: number, stepTicks: number, furthest = stops, price = 0): Passenger => ({
-    id, state: "boarding", cell: -1, fromCell: -1, moveStart: 0, moveEnd: 0, heading: "forward", spot: -1,
+    id, state: "boarding", cell: -1, fromCell: -1, moveStart: 0, moveEnd: 0, heading: "forward", spot: -1, berth: -1,
     stopsLeft: stops, wanted: stops, furthest, stops: Math.min(stops, furthest), willingness, price, fare: 0, stepTicks, comfort: 0, drowsy: 1,
     aboard: false, stuck: false, wronged: false, blockedTicks: 0,
 });
@@ -99,7 +104,7 @@ export type Departure = {
 
 /**
  * One stop: the doors are open and everyone walks cell by cell to where they are going.
- * A cell holds one person, so narrow aisles, few doors and people standing in the way all cost time.
+ * A cell holds one person on their feet, so narrow aisles, few doors and people standing in the way all cost time.
  */
 export class StationSim {
     readonly layout: Layout;
@@ -152,11 +157,11 @@ export class StationSim {
             passenger.fromCell = spot.cell;
             passenger.moveStart = 0;
             passenger.moveEnd = 0;
+            this.occupant[spot.cell] = passenger;
             this.settle(passenger);
             passenger.aboard = true;
             passenger.stuck = false;
             passenger.blockedTicks = 0;
-            this.occupant[spot.cell] = passenger;
             this.spotOwner[passenger.spot] = passenger;
             this.passengers.push(passenger);
         }
@@ -258,10 +263,31 @@ export class StationSim {
         return field;
     }
 
-    /** Someone is in their place, turned the way it faces. Standing room faces no way, so there they stay as they came. */
+    /**
+     * Someone is in their place, turned the way it faces. Standing room faces no way, so there they stay as they came.
+     * In a piece that holds several they lie down in their berth and give the cell up.
+     */
     private settle(passenger: Passenger): void {
         passenger.state = "settled";
         if (this.layout.furniture[passenger.cell]) passenger.heading = this.layout.facing[passenger.cell] ?? passenger.heading;
+        const spot = this.layout.spots[passenger.spot];
+        if (!spot?.shared) return;
+        passenger.berth = spot.berth;
+        if (this.occupant[passenger.cell] === passenger) this.occupant[passenger.cell] = null;
+    }
+
+    /** Someone lying in a berth gets to their feet in its cell, once nobody else is standing in it. Takes as long as stepping into it. */
+    private rise(passenger: Passenger): void {
+        if (this.occupant[passenger.cell]) {
+            passenger.blockedTicks++;
+            return;
+        }
+        this.occupant[passenger.cell] = passenger;
+        passenger.berth = -1;
+        passenger.fromCell = passenger.cell;
+        passenger.moveStart = this.tick;
+        passenger.moveEnd = this.tick + this.stepTime(passenger, passenger.cell, 1);
+        passenger.blockedTicks = 0;
     }
 
     /** Puts someone on the platform, turned to the train, and has them pick a place on it. */
@@ -319,6 +345,10 @@ export class StationSim {
     }
 
     private act(passenger: Passenger): void {
+        if (passenger.berth !== -1) {
+            this.rise(passenger);
+            return;
+        }
         let field: Uint16Array;
         if (passenger.state === "boarding") {
             const spot = this.layout.spots[passenger.spot];

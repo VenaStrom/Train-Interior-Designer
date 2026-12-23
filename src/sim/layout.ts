@@ -47,6 +47,10 @@ export type Spot = {
     drowsy: number;
     /** How many stops further whoever travels here rides. */
     extraStops: number;
+    /** Which of the places in its piece this is, counted from 0. Only a piece that holds several has more than the one. */
+    berth: number;
+    /** The piece holds several people, who lie out of the way and leave its cell free. */
+    shared: boolean;
     carIndex: number;
 };
 
@@ -217,10 +221,13 @@ export const buildLayout = (train: Train, platform: Platform | null, marked = fa
         const pots = Math.min(potsNear(unit.car, cellX(cell) - TRAIN_X, cellY(cell) - unit.offset), PLANT_LIMIT) * PLANT_BONUS;
         if (item && FURNITURE[item].sit) {
             const comfort = FURNITURE[item].comfort + (helpedWith(cell, "seats") ? TABLE_BONUS : 0) + pots;
-            spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, extraStops: FURNITURE[item].extraStops, carIndex });
+            const { drowsy, extraStops, holds } = FURNITURE[item];
+            for (let berth = 0; berth < holds; berth++) {
+                spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy, extraStops, berth, shared: holds > 1, carIndex });
+            }
         }
         else if (!item && tiles[cell] === "floor" && !reserved[cell] && helpedWith(cell, "standing")) {
-            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT + pots, drowsy: 1, extraStops: 0, carIndex });
+            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT + pots, drowsy: 1, extraStops: 0, berth: 0, shared: false, carIndex });
         }
     }
 
@@ -240,13 +247,16 @@ export const placeOf = (layout: Layout, spot: Spot): Place => {
     return { carId: unit.car.id, cell: (cellY(spot.cell) - unit.offset) * TRAIN_WIDTH + cellX(spot.cell) - TRAIN_X };
 };
 
-/** The index in `layout.spots` of something to sit in at this place, or -1 when there is nothing of the kind there. */
-export const seatAt = (layout: Layout, { carId, cell }: Place): number =>
-    layout.spots.findIndex(spot => {
-        if (spot.kind !== "seat") return false;
+/** The indexes in `layout.spots` of what there is to sit in at this place: none, one, or one for each berth of a bunk. */
+export const seatsAt = (layout: Layout, { carId, cell }: Place): number[] =>
+    layout.spots.flatMap((spot, index) => {
+        if (spot.kind !== "seat") return [];
         const place = placeOf(layout, spot);
-        return place.carId === carId && place.cell === cell;
+        return place.carId === carId && place.cell === cell ? [index] : [];
     });
+
+/** The first of them, or -1 when there is nothing to sit in there. */
+export const seatAt = (layout: Layout, place: Place): number => seatsAt(layout, place)[0] ?? -1;
 
 /** What the workshop shows about one car. */
 export type CarReport = {

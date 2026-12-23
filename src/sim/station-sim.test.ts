@@ -78,8 +78,12 @@ const faultsIn = (sim: StationSim): string[] => {
     for (const passenger of sim.passengers) {
         if (passenger.state === "gone") continue;
         const fault = (what: string): number => faults.push(`tick ${sim.tick}: passenger ${passenger.id} ${what}`);
-        if (taken.has(passenger.cell)) fault("shares a cell");
-        taken.add(passenger.cell);
+        // Someone lying in a berth takes up no cell. Everyone on their feet has one to themselves
+        if (passenger.berth === -1) {
+            if (taken.has(passenger.cell)) fault("shares a cell");
+            taken.add(passenger.cell);
+        }
+        else if (sim.layout.spots[passenger.spot]?.cell !== passenger.cell && passenger.spot !== -1) fault("lies in a berth that is not theirs");
 
         const tile = sim.layout.tiles[passenger.cell];
         const item = sim.layout.furniture[passenger.cell];
@@ -187,6 +191,74 @@ describe("boarding", () => {
     });
 });
 
+describe("a bunk for two", () => {
+    /** A car with one bunk against the wall and nothing else. */
+    const oneBunk = (): Layout => {
+        const car = makeCar(1, "basic");
+        car.cells[5 * TRAIN_WIDTH] = "bunk";
+        return buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+    };
+
+    it("takes two people in the one cell and has no room for a third", () => {
+        const layout = oneBunk();
+        const sim = new StationSim(layout, [], crowdOf(3), makeRng(1));
+        runToRest(sim, true);
+        const { aboard, leftBehind } = sim.depart();
+        expect(aboard).toHaveLength(2);
+        expect(leftBehind).toHaveLength(1);
+        expect(new Set(aboard.map(p => p.cell)).size).toBe(1);
+        expect(aboard.map(p => p.berth).sort()).toEqual([0, 1]);
+    });
+
+    it("lets both out again, one at a time through its cell", () => {
+        const layout = oneBunk();
+        const sleepers = riders(layout, 2, 0);
+        const sim = new StationSim(layout, sleepers, [], makeRng(1));
+        expect(sleepers.map(p => p.berth).sort()).toEqual([0, 1]);
+        runToRest(sim, true);
+        expect(sim.alighted).toHaveLength(2);
+        expect(sleepers.every(p => p.berth === -1)).toBe(true);
+    });
+
+    it("takes a slow step to get up out of, as it does to climb into", () => {
+        /** Ticks until whoever rode in the one place of a car is off the train. */
+        const ticksOut = (item: FurnitureKind): number => {
+            const car = makeCar(1, "basic");
+            car.cells[5 * TRAIN_WIDTH] = item;
+            const layout = buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+            const [rider] = riders(layout, 1, 0);
+            if (!rider) throw new Error("There is no place to ride in");
+            rider.drowsy = 1;
+            const sim = new StationSim(layout, [rider], [], makeRng(1));
+            while (rider.aboard && sim.tick < TICK_CAP) sim.step();
+            return sim.tick;
+        };
+        expect(ticksOut("bunk") - ticksOut("seat")).toBe(FURNITURE.bunk.slow * BASE_STEP_TICKS);
+    });
+
+    it("leaves its cell free to walk through while two people lie in it", () => {
+        // A seat in the corner that can only be reached across the bunk beside it
+        const car = makeCar(1, "basic");
+        const put = (x: number, y: number, kind: FurnitureKind, facing: Facing = "forward"): void => {
+            car.cells[y * TRAIN_WIDTH + x] = kind;
+            car.facing[y * TRAIN_WIDTH + x] = facing;
+        };
+        put(0, 5, "seat", "right");
+        put(0, 4, "plant");
+        put(0, 6, "plant");
+        put(1, 5, "bunk", "right");
+        const layout = buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+        expect(layout.spots).toHaveLength(3);
+        const sleepers = riders(layout, 3, 1).filter(p => layout.spots[p.spot]?.furniture === "bunk");
+        expect(sleepers).toHaveLength(2);
+        const sim = new StationSim(layout, sleepers, crowdOf(1), makeRng(1));
+        runToRest(sim, true);
+        const { aboard } = sim.depart();
+        expect(aboard).toHaveLength(3);
+        expect(aboard.filter(p => layout.spots[p.spot]?.furniture === "seat")).toHaveLength(1);
+    });
+});
+
 describe("a trip in a bunk", () => {
     const EXTRA = FURNITURE.bunk.extraStops;
 
@@ -210,7 +282,7 @@ describe("a trip in a bunk", () => {
         expect(boardOne("bunk", 2)).toMatchObject({ stops: 2, stopsLeft: 2 + EXTRA });
     });
 
-    it("is lengthened once, however often the passenger gets up to let someone past", () => {
+    it("is not disturbed when the car fills up: nobody lying in a berth has to get up to let someone past", () => {
         const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic", "bunk")] }, LONG);
         const crowd = (size: number, firstId: number): Passenger[] =>
             Array.from({ length: size }, (_, i) => makePassenger(firstId + i, 2, 10, BASE_STEP_TICKS, 9));
@@ -230,10 +302,11 @@ describe("a trip in a bunk", () => {
         expect(aboard).toHaveLength(20);
         for (const passenger of aboard) expect(passenger).toMatchObject({ stops: 2 + EXTRA, stopsLeft: 2 + EXTRA });
 
-        // At the next stop the car fills up, and those already lying down have to let the others by
+        // At the next stop the car fills up, and the others step through the bunks of those already lying down
         for (const passenger of aboard) passenger.stopsLeft--;
         const second = new StationSim(layout, aboard, crowd(layout.spots.length - 20, 100), makeRng(2));
-        expect(gotUp(second)).toBeGreaterThan(0);
+        expect(gotUp(second)).toBe(0);
+        expect(second.depart().aboard).toHaveLength(layout.spots.length);
         for (const passenger of aboard) expect(passenger).toMatchObject({ stops: 2 + EXTRA, stopsLeft: 1 + EXTRA });
     });
 });
