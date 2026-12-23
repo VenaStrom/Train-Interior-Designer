@@ -14,7 +14,7 @@ export const WILLINGNESS_SPREAD = 0.3;
 export const CLEANING_PER_PASSENGER = 1;
 /** Seconds late that nobody minds. */
 export const LATE_GRACE = 15;
-export const LATE_FINE_PER_SECOND = 0.3;
+export const LATE_FINE_PER_SECOND = 1;
 
 /** Popularity never leaves these, so a run cannot lock itself at nobody or at everybody. */
 export const MIN_POPULARITY = 0.05;

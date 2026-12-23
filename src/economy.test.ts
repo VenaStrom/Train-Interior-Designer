@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Trip } from "./economy";
 import {
-    BASE_WILLINGNESS, LATE_GRACE, MAX_POPULARITY, MIN_POPULARITY,
+    BASE_WILLINGNESS, LATE_FINE_PER_SECOND, LATE_GRACE, MAX_POPULARITY, MIN_POPULARITY,
     compensation, crowdSize, lateFine, meanWillingness, nextPopularity, rateTrip, stationFee,
 } from "./economy";
 
@@ -37,8 +37,8 @@ describe("fines and fees", () => {
     it("forgives a delay within the grace period and charges by the second after it", () => {
         expect(lateFine(0, 1)).toBe(0);
         expect(lateFine(LATE_GRACE, 1)).toBe(0);
-        expect(lateFine(LATE_GRACE + 100, 1)).toBe(30);
-        expect(lateFine(LATE_GRACE + 100, 2)).toBe(60);
+        expect(lateFine(LATE_GRACE + 100, 1)).toBe(100 * LATE_FINE_PER_SECOND);
+        expect(lateFine(LATE_GRACE + 100, 2)).toBe(200 * LATE_FINE_PER_SECOND);
     });
 
     it("charges a longer train more to stop", () => {

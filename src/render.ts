@@ -88,7 +88,7 @@ const drawGlyph = (ctx: CanvasRenderingContext2D, view: View, glyph: string, cen
 };
 
 /** Draws art over a block of cells, turned with the view. Returns false when there is no art for the id. */
-const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, across: number, along: number): boolean => {
+const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, across: number, along: number, mirrored = false): boolean => {
     const image = spriteFor(id);
     if (!image) return false;
     const [x0, y0] = toCanvas(view, gridX, gridY);
@@ -99,14 +99,15 @@ const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX
     ctx.translate(centreX, centreY);
     // Art is drawn with the front of the train up
     if (view.sideways) ctx.rotate(-Math.PI / 2);
+    if (mirrored) ctx.scale(-1, 1);
     ctx.drawImage(image, -across * view.cell / 2, -along * view.cell / 2, across * view.cell, along * view.cell);
     ctx.restore();
     return true;
 };
 
 /** One cell: its art if there is any, otherwise a flat tile with a letter on it. */
-const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, colour: string, glyph: string): void => {
-    if (drawSprite(ctx, view, id, gridX, gridY, 1, 1)) return;
+const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, colour: string, glyph: string, mirrored = false): void => {
+    if (drawSprite(ctx, view, id, gridX, gridY, 1, 1, mirrored)) return;
     ctx.fillStyle = colour;
     fillCells(ctx, view, gridX, gridY, 1, 1, Math.min(1, view.cell * 0.04));
     if (glyph) {
@@ -157,13 +158,15 @@ export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: La
     layout.tiles.forEach((tile, cell) => {
         if (tile === "void" || tile === "loco") return;
         const [id, colour, glyph] = tileLook(layout, cell, tile, open.has(cell));
-        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph);
+        // Door art is drawn for the left wall and flipped for the right one
+        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph, tile === "door" && cellX(cell) === TRAIN_X + TRAIN_WIDTH - 1);
         const item = layout.furniture[cell];
         if (item) drawTile(ctx, view, item, cellX(cell), cellY(cell), COLOURS[item], FURNITURE[item].glyph);
     });
 
     for (const marker of options.markers ?? []) {
-        const [x0, y0] = toCanvas(view, 0, marker.row);
+        // Starts just clear of the train, where the vehicle names end
+        const [x0, y0] = toCanvas(view, TRAIN_X - 0.3, marker.row);
         const [x1, y1] = toCanvas(view, GRID_WIDTH, marker.row);
         ctx.fillStyle = COLOURS.marker;
         if (view.sideways) ctx.fillRect(x0 - 1, Math.min(y0, y1), 2, Math.abs(y1 - y0) + view.cell);
