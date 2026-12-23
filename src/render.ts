@@ -50,15 +50,28 @@ export const fitView = (layout: Layout, width: number, height: number, sideways:
     return { cell, x: (width - across * cell) / 2, y: (height - down * cell) / 2, sideways };
 };
 
-/** Fills the rectangle covering a block of cells, wherever the view has turned it to. */
-const fillCells = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number, inset: number): void => {
+/** The canvas rectangle covering a block of cells, wherever the view has turned it to. */
+const boundsOf = (view: View, gridX: number, gridY: number, across: number, along: number): [left: number, top: number, width: number, height: number] => {
     const [x0, y0] = toCanvas(view, gridX, gridY);
     const [x1, y1] = toCanvas(view, gridX + across - 1, gridY + along - 1);
-    const left = Math.min(x0, x1);
-    const top = Math.min(y0, y1);
-    const width = Math.abs(x1 - x0) + view.cell;
-    const height = Math.abs(y1 - y0) + view.cell;
+    return [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) + view.cell, Math.abs(y1 - y0) + view.cell];
+};
+
+const fillCells = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number, inset: number): void => {
+    const [left, top, width, height] = boundsOf(view, gridX, gridY, across, along);
     ctx.fillRect(left + inset, top + inset, width - 2 * inset, height - 2 * inset);
+};
+
+/**
+ * Fills a band around a block of cells, from `inner` pixels outside it to `outer`. Nothing is painted
+ * under the cells themselves, so whatever is see-through in the art shows the background and not a slab.
+ */
+const frameCells = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number, inner: number, outer: number): void => {
+    const [left, top, width, height] = boundsOf(view, gridX, gridY, across, along);
+    ctx.beginPath();
+    ctx.rect(left - outer, top - outer, width + 2 * outer, height + 2 * outer);
+    ctx.rect(left - inner, top - inner, width + 2 * inner, height + 2 * inner);
+    ctx.fill("evenodd");
 };
 
 const drawGlyph = (ctx: CanvasRenderingContext2D, view: View, glyph: string, centreX: number, centreY: number, colour: string): void => {
@@ -125,17 +138,22 @@ export const unitLabel = (unit: Unit): string => unit.type === "loco" ? LOCOS[un
 
 /** Draws the train, its furniture and the platform. People are drawn separately, on top. */
 export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: Layout, options: DrawOptions = {}): void => {
-    const edge = Math.max(2, view.cell * 0.14);
+    const edge = Math.max(2, Math.round(view.cell * 0.14));
 
     layout.units.forEach((unit, index) => {
         if (index === options.selectedUnit) {
             ctx.fillStyle = COLOURS.selected;
-            fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, -edge * 2);
+            frameCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, edge, edge * 2);
         }
         ctx.fillStyle = COLOURS.body;
-        fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, -edge);
-        if (unit.type !== "loco") return;
+        if (unit.type !== "loco") {
+            // The shell of a car is only a rim round its floor
+            frameCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, 0, edge);
+            return;
+        }
+        // Locomotive art brings its own outline
         if (drawSprite(ctx, view, "loco-" + unit.kind, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length)) return;
+        fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, -edge);
         ctx.fillStyle = COLOURS.loco;
         fillCells(ctx, view, TRAIN_X, unit.offset, TRAIN_WIDTH, unit.length, 0);
         const [x0, y0] = toCanvas(view, TRAIN_X, unit.offset);
