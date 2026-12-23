@@ -5,7 +5,13 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Nothing in progress.
+Two agents, each on its own branch.
+
+- **The yearly licence.** A fee due at the end of every twelfth month, larger each year, always shown in the workshop.
+  With it: crowds that keep growing, the worst mark for anyone left on the platform, and restructuring in place of instant
+  bankruptcy, where things can only be sold, at a loss, until the debt is covered.
+- **Waiting marks that matter.** Without them the crowd bunches round the doors and squeezing past in a doorway is slow.
+  The aim is a busy stop taking a third to a half longer without marks.
 
 ## Next up
 
@@ -14,6 +20,12 @@ Nothing queued. Pull from the backlog.
 ## Waiting on you
 
 
+- **How should comfort pay?** My proposal: a ticket class for each car, with its own price. First class costs far more to
+  fit out and fills slowly, but each seat earns several times a standard one, so metro cars and luxury cars can share a train.
+- **What carries over between runs?** My proposal: reputation earned by how many years a run lasts, spent on unlocking parts
+  (cars, locomotives, furniture) and on upgrades to parts, plus one or two modifiers picked at the start of a run.
+- **What keeps a long run from going stale?** My proposal: at every licence renewal the market shifts for the coming year,
+  one lasting change drawn at random, on top of the events a day can have now.
 - **Balance changes the playthroughs suggest.** None applied. In the order I would try them:
   crowds growing 6% a month instead of 3% (then a second car pays); engine trouble cutting power to 80% instead of 70%;
   comfy seats worth 0.3 instead of 0.2 together with a harsher mark for being left behind and popularity counting for more
@@ -36,7 +48,9 @@ Nothing queued. Pull from the backlog.
 
 ### Gameplay
 
-- **Rising costs or another clock.** Once a run is stable nothing ends it. *Being talked through.*
+- **Comfort that pays**: a far higher price to get in, a longer wait to earn it back, so that metro and luxury trains both work.
+- **A roguelite layer**: parts to unlock, upgrades to parts, and modifiers for a run such as waiting marks at every station.
+- **Something new every year** so that a run that lasts does not go stale.
 
 ### Balance, from `yarn balance` (20 seeds, 12 days, rerun 2026-12-23)
 
@@ -69,6 +83,8 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Decided, on rising costs:** a yearly fee with a deadline, not a creep. Crowds grow for ever, and people who cannot get on
+  rate the line really poorly. Debt means restructuring: sell at a loss and limp on. A run may last for ever if it keeps up.
 - **Decided:** one in ten passengers travel on past the end of the line. The extra money it brings in is for rising costs to take back.
 - **A bunk holds two people.** They lie out of the way, so its cell stays free to step through, and each takes a slow step to get up.
 - **Passengers stay aboard between days.** People going past the end of the line, and sleepers in bunks near it, keep their seats
