@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FurnitureKind } from "./catalogue";
-import { CARS, PLANT_RADIUS } from "./catalogue";
-import { helpedBy, reachOf, walledAround } from "./hints";
+import { CARS, PLANT_BONUS, PLANT_LIMIT, PLANT_RADIUS, TABLE_BONUS } from "./catalogue";
+import { helpedBy, helpersOf, reachOf, walledAround } from "./hints";
+import { TRAIN_X, buildLayout, cellOf } from "./sim/layout";
 import type { Car, Facing } from "./train";
 import { TRAIN_WIDTH, makeCar } from "./train";
 
@@ -62,6 +63,40 @@ describe("what a flower pot helps", () => {
         expect(helpedBy(car, 2, 6, "plant")).toEqual([{ x: 2, y: 5, now: false }]);
         // One of the four itself still counts: without it the seat would have three
         expect(helpedBy(car, 0, 4, "plant")).toEqual([{ x: 2, y: 5, now: true }]);
+    });
+});
+
+describe("what helps a seat", () => {
+    it("is the table beside it and the pots that reach it, and nothing else", () => {
+        const car = carWith([2, 5, "seat"], [2, 4, "table"], [1, 4, "table"], [3, 5, "pole"], [4, 7, "plant"], [2, 8, "plant"], [1, 5, "seat"]);
+        expect(sorted(helpersOf(car, 2, 5, "seat"))).toEqual([{ x: 2, y: 4, counts: true }, { x: 4, y: 7, counts: true }]);
+    });
+
+    it("is shown for anything to sit in, before it is placed too, and for nothing else", () => {
+        const car = carWith([1, 5, "table"]);
+        for (const kind of ["seat", "comfy", "bunk"] as const) expect(helpersOf(car, 2, 5, kind)).toEqual([{ x: 1, y: 5, counts: true }]);
+        for (const kind of ["pole", "table", "plant"] as const) expect(helpersOf(car, 2, 5, kind)).toEqual([]);
+    });
+
+    it("leaves out the piece the seat would replace", () => {
+        expect(helpersOf(carWith([2, 5, "plant"]), 2, 5, "seat")).toEqual([]);
+    });
+
+    it("counts one table and no more than the limit of pots, the nearest first", () => {
+        const car = carWith([1, 5, "table"], [3, 5, "table"], [0, 3, "plant"], [1, 4, "plant"], [3, 4, "plant"], [1, 6, "plant"], [3, 6, "plant"]);
+        const helpers = helpersOf(car, 2, 5, "seat");
+        expect(helpers).toHaveLength(7);
+        expect(helpers.filter(helper => !helper.counts)).toEqual([{ x: 1, y: 5, counts: false }, { x: 0, y: 3, counts: false }]);
+    });
+
+    it("adds up to what the simulation gives the seat", () => {
+        const car = carWith([2, 5, "seat"], [1, 5, "table"], [3, 5, "table"], [0, 3, "plant"], [1, 4, "plant"], [3, 4, "plant"], [1, 6, "plant"], [3, 6, "plant"]);
+        const comfortOf = (only: Car): number =>
+            buildLayout({ locos: [], cars: [only] }, null).spots.find(spot => spot.cell === cellOf(TRAIN_X + 2, 5))?.comfort ?? NaN;
+        const counted = helpersOf(car, 2, 5, "seat").filter(helper => helper.counts);
+        const tables = counted.filter(helper => car.cells[helper.y * TRAIN_WIDTH + helper.x] === "table").length;
+        expect(counted.length - tables).toBe(PLANT_LIMIT);
+        expect(comfortOf(car) - comfortOf(carWith([2, 5, "seat"]))).toBeCloseTo(tables * TABLE_BONUS + PLANT_LIMIT * PLANT_BONUS);
     });
 });
 

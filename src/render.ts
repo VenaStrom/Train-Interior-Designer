@@ -171,6 +171,24 @@ export const drawBoost = (ctx: CanvasRenderingContext2D, view: View, gridX: numb
     ctx.globalAlpha = 1;
 };
 
+/**
+ * Tags a piece that does good to the seat under the cursor: a filled corner with a plus in it, so it does not read
+ * as the ring round a cell that is being helped. `strength` is 1 where it counts, less where the seat has enough already.
+ */
+export const drawHelper = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, strength = 1): void => {
+    // Drawn on a seven by seven grid of whole pixels, like the art, so the plus is even at every zoom
+    const unit = Math.max(1, Math.round(view.cell / ART_CELL));
+    const [x, y] = toCanvas(view, gridX, gridY);
+    const left = x + view.cell - 7 * unit;
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = COLOURS.boost;
+    ctx.fillRect(left, y, 7 * unit, 7 * unit);
+    ctx.fillStyle = COLOURS.body;
+    ctx.fillRect(left + unit, y + 3 * unit, 5 * unit, unit);
+    ctx.fillRect(left + 3 * unit, y + unit, unit, 5 * unit);
+    ctx.globalAlpha = 1;
+};
+
 /** Outlines a block of cells that something reaches, faintly, so it shows how far it reaches. */
 export const drawReach = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, across: number, along: number): void => {
     ctx.globalAlpha = 0.5;

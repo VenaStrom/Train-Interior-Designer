@@ -3,9 +3,9 @@ import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, 
 import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
-import { helpedBy, reachOf, walledAround } from "../hints";
+import { helpedBy, helpersOf, reachOf, walledAround } from "../hints";
 import type { View } from "../render";
-import { ART_CELL, drawBoost, drawFurniture, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
+import { ART_CELL, drawBoost, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -35,6 +35,8 @@ const TOP_MARGIN = 28;
 const NEARBY_WALLS = 0.4;
 /** How strongly a cell is ringed when the piece under the cursor would help something put there, against 1 where it helps now. */
 const WOULD_HELP = 0.3;
+/** How strongly a table or flower pot is tagged when the seat under the cursor already has all that count, against 1 where it counts. */
+const SPARE_HELP = 0.4;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
 export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
@@ -107,6 +109,10 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             if (reach) drawReach(ctx, now, TRAIN_X + reach.x, unit.offset + reach.y, reach.across, reach.along);
             for (const cell of pointed ? helpedBy(unit.car, hover.x, hover.y, pointed) : []) {
                 drawBoost(ctx, now, TRAIN_X + cell.x, unit.offset + cell.y, cell.now ? 1 : WOULD_HELP);
+            }
+            // And the other way round: what makes the seat under the cursor a good one
+            for (const helper of pointed ? helpersOf(unit.car, hover.x, hover.y, pointed) : []) {
+                drawHelper(ctx, now, TRAIN_X + helper.x, unit.offset + helper.y, helper.counts ? 1 : SPARE_HELP);
             }
 
             // The edges nobody can step across: bright on the piece under the cursor, fainter on the eight around it

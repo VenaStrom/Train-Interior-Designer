@@ -1,6 +1,6 @@
 /**
  * What the workshop points out about the piece under the cursor: which cells it does good to, how far it
- * reaches, and which edges nobody can step across. Worked out here, apart from the drawing, so it can be tested.
+ * reaches, what does good to it, and which edges nobody can step across. Worked out here, apart from the drawing, so it can be tested.
  */
 import type { FurnitureKind } from "./catalogue";
 import { FURNITURE, PLANT_LIMIT, PLANT_RADIUS } from "./catalogue";
@@ -9,6 +9,9 @@ import { FACINGS, STEP, TRAIN_WIDTH, canBuild, cellAt, facingAt, inCar, potsNear
 
 /** A cell a piece does good to. `now` is false where it only would: if a seat were put there, or if the place did not already have every pot that counts. */
 export type Helped = { x: number; y: number; now: boolean };
+
+/** A piece that makes a seat a better one. `counts` is false where the seat already has all it can get of its kind. */
+export type Helper = { x: number; y: number; counts: boolean };
 
 /** A block of cells, by its front left corner. */
 export type Block = { x: number; y: number; across: number; along: number };
@@ -52,6 +55,38 @@ export const helpedBy = (car: Car, x: number, y: number, piece: FurnitureKind): 
         if (now || (helps === "seats" && empty)) cells.push({ x: otherX, y: otherY, now });
     }
     return cells;
+};
+
+/**
+ * What does good to `piece`, standing at this cell or about to be put there: for something to sit in, the tables
+ * beside it and the flower pots that reach it. The nearest are the ones said to count, one table and up to
+ * PLANT_LIMIT pots, though any others would do as well.
+ */
+export const helpersOf = (car: Car, x: number, y: number, piece: FurnitureKind): Helper[] => {
+    if (!FURNITURE[piece].sit) return [];
+    const tables = FACINGS
+        .map(way => ({ x: x + STEP[way][0], y: y + STEP[way][1] }))
+        .filter(({ x: otherX, y: otherY }) => {
+            const beside = inCar(car.kind, otherX, otherY) ? cellAt(car, otherX, otherY) : null;
+            return beside !== null && FURNITURE[beside].helps === "seats";
+        });
+
+    const pots: { x: number; y: number }[] = [];
+    for (let otherY = y - PLANT_RADIUS; otherY <= y + PLANT_RADIUS; otherY++) {
+        for (let otherX = x - PLANT_RADIUS; otherX <= x + PLANT_RADIUS; otherX++) {
+            // A pot in the seat's own cell is about to be replaced by it
+            if (!inCar(car.kind, otherX, otherY) || (otherX === x && otherY === y)) continue;
+            const item = cellAt(car, otherX, otherY);
+            if (item && FURNITURE[item].helps === "around") pots.push({ x: otherX, y: otherY });
+        }
+    }
+    pots.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+
+    return [
+        // A second table beside a seat adds nothing
+        ...tables.map((table, at) => ({ ...table, counts: at === 0 })),
+        ...pots.map((pot, at) => ({ ...pot, counts: at < PLANT_LIMIT })),
+    ];
 };
 
 /**
