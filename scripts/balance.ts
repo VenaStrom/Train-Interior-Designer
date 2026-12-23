@@ -1,30 +1,37 @@
 /**
  * Plays the game with a handful of simple strategies and prints how each one fares, as plain text.
  * Nothing in it passes or fails: it is for reading after a number in the catalogue or the economy has moved,
- * to see whether the start can be survived, whether growing pays and who goes bankrupt.
+ * to see whether the start can be survived, whether growing pays and how long each lasts against the licence.
  *
- *     yarn balance                     takes about a minute
+ *     yarn balance                     takes two or three minutes
  *     yarn balance > before.txt        keep one from before a change, to compare with
  *
  * Every strategy plays the same seeds, and a seed gives the same offers, events and crowds as it does in the
  * game, so two reports from the same code are the same to the letter and any difference comes from the change.
  */
 import type { CarKind, FurnitureKind } from "../src/catalogue";
-import { CARS, FURNITURE } from "../src/catalogue";
+import { CARS, FURNITURE, LOCOS } from "../src/catalogue";
 import type { DaySummary, Ledger, Tally } from "../src/day";
 import { Day } from "../src/day";
 import { makeRng, mixSeed } from "../src/rng";
+import { MONTHS_PER_YEAR, monthsToRenewal, nextLicenceFee } from "../src/economy";
 import type { DayEvent, Route, RouteKind } from "../src/route";
 import { ROUTE_KINDS, generateRoute } from "../src/route";
 import type { RunState } from "../src/run";
-import { buyCar, finishDay, isBankrupt, newRun, offersFor, placeFurniture, setPrice, sleeperAt } from "../src/run";
+import {
+    MAX_CARS, buyCar, buyLoco, clearFurniture, finishDay, isBankrupt, leaveRestructuring, newRun, offersFor, placeFurniture, sellCar, sellLoco,
+    setPrice, sleeperAt,
+} from "../src/run";
 import { inspectTrain } from "../src/sim/layout";
 import { TICKS_PER_SECOND } from "../src/sim/station-sim";
 import type { Facing } from "../src/train";
-import { CENTRE, TRAIN_WIDTH, canBuild, carResale, cellAt } from "../src/train";
+import { CENTRE, TRAIN_WIDTH, canBuild, carResale, cellAt, locoResale, makeCar, speedFactor } from "../src/train";
 
-const SEEDS = 20;
-const DAYS = 12;
+const SEEDS = 4;
+/** Three years, a day a month. */
+const DAYS = 36;
+/** The days that get a column in the report. */
+const COLUMNS = Array.from({ length: DAYS }, (_, index) => index + 1).filter(day => day === 1 || day % 3 === 0);
 /** What a bot keeps back once it is up and running, so that one poor day does not end it. */
 const RESERVE = 100;
 /** A station still going after this many ticks has jammed. The bot leaves, and the report counts it. */
@@ -43,6 +50,13 @@ type Strategy = {
     interior: "starter" | "seats" | "comfort";
     /** Cars to buy behind the first, in order, each as soon as there is money for its shell. */
     extraCars: readonly CarKind[];
+    /**
+     * Keeps buying basic cars filled with seats, as many as a train may have, whenever that leaves what should be set aside
+     * for the licence by now, and a cargo locomotive first where one more car would make the train slow.
+     */
+    grows: boolean;
+    /** Puts the price up a step after a day that left many people behind, and down again when hardly anyone was. */
+    priceFollows: boolean;
     /** Best tries all the offered lines on an ordinary day and takes the one that earns most. Turns takes each kind in turn, good or bad. */
     route: "best" | "turns";
     /**
@@ -53,7 +67,7 @@ type Strategy = {
     leaves: "settled" | "timetable" | "on the dot";
 };
 
-const BASE: Strategy = { name: "", price: 8, interior: "seats", extraCars: [], route: "best", leaves: "settled" };
+const BASE: Strategy = { name: "", price: 8, interior: "seats", extraCars: [], grows: false, priceFollows: false, route: "best", leaves: "settled" };
 
 const onEitherRoute = (strategy: Strategy): Strategy[] => [
     { ...strategy, name: strategy.name + ", best line" },
@@ -76,12 +90,13 @@ const STRATEGIES: readonly Strategy[] = [
     { ...TWO_CARS, name: "Two cars, price 12", price: 12 },
     { ...BASE, name: "Three cars, price 8", extraCars: ["basic", "basic"] },
     { ...BASE, name: "Three cars, price 12", price: 12, extraCars: ["basic", "basic"] },
-    { ...STARTER, name: "Starter car, price 8, leaves by the timetable", leaves: "timetable" },
     { ...FILLED, name: "Filled car, price 8, leaves by the timetable", leaves: "timetable" },
-    { ...TWO_CARS, name: "Two cars, price 8, leaves by the timetable", leaves: "timetable" },
     { ...FILLED, name: "Filled car, price 8, leaves on the dot", leaves: "on the dot" },
     { ...FILLED_12, name: "Comfy car, price 12", interior: "comfort" },
     { ...BASE, name: "Basic and cargo car, price 8", extraCars: ["cargo"] },
+    { ...BASE, name: "Growing for ever, price 8", grows: true },
+    { ...BASE, name: "Growing for ever, price follows", grows: true, priceFollows: true },
+    { ...FILLED, name: "Filled car, price follows", priceFollows: true },
 ];
 
 /** Pairs that differ in one thing only, so the gap between them is what that thing is worth. */
@@ -91,6 +106,9 @@ const COMPARISONS: readonly (readonly [question: string, changed: string, from: 
     ["A second car at price 12", "Two cars, price 12", "Filled car, price 12, best line"],
     ["A third car at price 8", "Three cars, price 8", "Two cars, price 8, best line"],
     ["A third car at price 12", "Three cars, price 12", "Two cars, price 12"],
+    ["Growing for ever", "Growing for ever, price 8", "Filled car, price 8, best line"],
+    ["Growing past three cars", "Growing for ever, price 8", "Three cars, price 8"],
+    ["A price that follows, growing", "Growing for ever, price follows", "Growing for ever, price 8"],
     ["A cargo car behind the first", "Basic and cargo car, price 8", "Filled car, price 8, best line"],
     ["Comfy seats and flower pots", "Comfy car, price 12", "Filled car, price 12, best line"],
     ["Leaving by the timetable", "Filled car, price 8, leaves by the timetable", "Filled car, price 8, best line"],
@@ -115,12 +133,15 @@ type PlayedDay = {
 
 type PlayedRun = {
     days: PlayedDay[];
-    /** The day the money ran out, counted from 1, or null. */
+    /** The day after which nothing left to sell would cover the debt, counted from 1, or null. */
     bankruptOn: number | null;
+    /** The days that ended in restructuring, counted from 1. */
+    restructuredOn: number[];
     endMoney: number;
-    /** The money and what the cars would sell for, so that a car bought late does not look like money thrown away. */
+    /** The money and what the train would sell for, so that a car bought late does not look like money thrown away. */
     endWorth: number;
     cars: number;
+    locos: number;
     places: number;
     cutOff: number;
 };
@@ -206,6 +227,40 @@ const upgradeRows = (run: RunState, carIndex: number, reserve: number): void => 
     }
 };
 
+/** What should be in hand by now for the licence to be paid on the day: an even share of the fee for each month of the year. */
+const setAside = (run: RunState): number => RESERVE + nextLicenceFee(run.month) * (1 - (monthsToRenewal(run.month) - 1) / MONTHS_PER_YEAR);
+
+/** A new car is bought once there is money for this many seats in it too. */
+const FIRST_SEATS = 20;
+
+const grow = (run: RunState): void => {
+    const keep = setAside(run);
+    while (run.train.cars.length < MAX_CARS) {
+        const longer = { ...run.train, cars: [...run.train.cars, makeCar(0, "basic")] };
+        if (speedFactor(longer) < 1 && run.money - LOCOS.cargo.price >= keep && !buyLoco(run, "cargo")) return;
+        if (speedFactor({ ...longer, locos: run.train.locos }) < 1) return;
+        if (run.money - CARS.basic.price - FIRST_SEATS * FURNITURE.seat.price < keep || !buyCar(run, "basic")) return;
+        fillWithSeats(run, run.train.cars.length - 1, keep);
+    }
+};
+
+/** Sells from the back of the train until the debt is paid: whole cars, then locomotives, then furniture. Returns whether that was enough. */
+const sellOff = (run: RunState): boolean => {
+    for (let index = run.train.cars.length - 1; index >= 0 && run.money < 0; index--) sellCar(run, index);
+    for (let index = run.train.locos.length - 1; index >= 0 && run.money < 0; index--) sellLoco(run, index);
+    for (let index = run.train.cars.length - 1; index >= 0; index--) {
+        const cells = run.train.cars[index]?.cells.length ?? 0;
+        for (let cell = cells - 1; cell >= 0 && run.money < 0; cell--) clearFurniture(run, index, cell % TRAIN_WIDTH, Math.floor(cell / TRAIN_WIDTH));
+    }
+    return leaveRestructuring(run);
+};
+
+/** The price for the day after, going by how many people were left behind for each one who got on. */
+const followDemand = (run: RunState, { boarded, leftBehind }: Tally, lowest: number): void => {
+    if (leftBehind > 0.15 * boarded) setPrice(run, run.price + 1);
+    else if (leftBehind < 0.03 * boarded) setPrice(run, Math.max(lowest, run.price - 1));
+};
+
 const visitWorkshop = (run: RunState, strategy: Strategy): void => {
     if (strategy.interior === "starter") return;
     // The first morning everything goes on seats: they are the only thing that earns
@@ -214,6 +269,7 @@ const visitWorkshop = (run: RunState, strategy: Strategy): void => {
         if (!buyCar(run, kind)) break;
         fillWithSeats(run, run.train.cars.length - 1, 0);
     }
+    if (strategy.grows) grow(run);
     run.train.cars.forEach((_, index) => {
         if (index > 0) fillWithSeats(run, index, RESERVE);
         if (strategy.interior === "comfort") upgradeRows(run, index, RESERVE);
@@ -239,6 +295,7 @@ const playRun = (strategy: Strategy, seed: number): PlayedRun => {
     const run = newRun(seed);
     setPrice(run, strategy.price);
     const days: PlayedDay[] = [];
+    const restructuredOn: number[] = [];
     while (run.month < DAYS && !isBankrupt(run)) {
         visitWorkshop(run, strategy);
         const { event, routes } = offersFor(run);
@@ -247,14 +304,22 @@ const playRun = (strategy: Strategy, seed: number): PlayedRun => {
         const played = playDay(run, route, event, mixSeed(run.seed, run.month, 2), strategy.leaves);
         finishDay(run, played.summary);
         days.push({ ...played, money: run.money });
+        if (run.restructuring) {
+            restructuredOn.push(run.month);
+            if (!sellOff(run)) throw new Error("The bot could not sell its way out of a debt that could be paid");
+        }
+        if (strategy.priceFollows) followDemand(run, played.summary.tally, strategy.price);
     }
     const reports = inspectTrain(run.train);
     return {
         days,
         bankruptOn: isBankrupt(run) ? run.month : null,
+        restructuredOn,
         endMoney: run.money,
-        endWorth: run.money + run.train.cars.reduce((sum, car) => sum + carResale(car), 0),
+        endWorth: run.money + run.train.cars.reduce((sum, car) => sum + carResale(car), 0)
+            + run.train.locos.reduce((sum, kind) => sum + locoResale(kind), 0),
         cars: run.train.cars.length,
+        locos: run.train.locos.length,
         places: reports.reduce((sum, report) => sum + report.seats + report.standing, 0),
         cutOff: reports.reduce((sum, report) => sum + report.cutOff, 0),
     };
@@ -262,11 +327,11 @@ const playRun = (strategy: Strategy, seed: number): PlayedRun => {
 
 const line = (label: string, text: string): string => "  " + label.padEnd(14) + text;
 
-/** One figure per day, in columns, over the runs that got that far. */
+/** One figure for each day with a column, over the runs that got that far. */
 const byDay = (runs: readonly PlayedRun[], figure: (days: readonly PlayedDay[]) => string): string =>
-    Array.from({ length: DAYS }, (_, index) => {
-        const days = runs.flatMap(run => run.days[index] ?? []);
-        return (days.length === 0 ? "-" : figure(days)).padStart(6);
+    COLUMNS.map(column => {
+        const days = runs.flatMap(run => run.days[column - 1] ?? []);
+        return (days.length === 0 ? "-" : figure(days)).padStart(7);
     }).join("");
 
 const LEDGER_LINES: readonly (readonly [label: string, key: keyof Ledger])[] = [
@@ -282,10 +347,14 @@ const TALLY_LINES: readonly (readonly [label: string, key: keyof Tally])[] = [
 const averages = <Key extends string>(lines: readonly (readonly [label: string, key: Key])[], records: readonly Record<Key, number>[]): string =>
     lines.map(([label, key]) => label + " " + mean(records.map(record => record[key])).toFixed(1)).join(", ");
 
+const spread = (values: readonly number[]): string =>
+    "min " + Math.min(...values) + ", median " + quantile(values, 0.5) + ", max " + Math.max(...values);
+
 const describe = (strategy: Strategy, runs: readonly PlayedRun[]): string => {
     const days = runs.flatMap(run => run.days);
     const summaries = days.map(day => day.summary);
     const bankruptOn = ascending(runs.flatMap(run => run.bankruptOn ?? []));
+    const restructured = ascending(runs.flatMap(run => run.restructuredOn));
     const end = runs.map(run => run.endMoney);
     const netByKind = [...groupBy(days, day => day.kind)].map(([kind, group]) =>
         kind + " " + Math.round(mean(group.map(day => day.summary.net))) + " over " + group.length + " days");
@@ -295,9 +364,11 @@ const describe = (strategy: Strategy, runs: readonly PlayedRun[]): string => {
     const lines = [
         strategy.name,
         line("bankrupt", bankruptOn.length + " of " + runs.length + (bankruptOn.length === 0 ? "" : ", on day " + bankruptOn.join(", "))),
-        line("end money", "min " + Math.min(...end) + ", median " + quantile(end, 0.5) + ", max " + Math.max(...end)),
-        line("end train", mean(runs.map(run => run.cars)).toFixed(1) + " cars, " + mean(runs.map(run => run.places)).toFixed(1) + " places"),
-        line("day", Array.from({ length: DAYS }, (_, index) => String(index + 1).padStart(6)).join("")),
+        line("lasted", spread(runs.map(run => run.days.length)) + " months"),
+        line("restructured", restructured.length === 0 ? "never" : restructured.length + " times, on day " + restructured.join(", ")),
+        line("end money", spread(end)),
+        line("end train", mean(runs.map(run => run.cars)).toFixed(1) + " cars, " + mean(runs.map(run => run.locos)).toFixed(1) + " locomotives, " + mean(runs.map(run => run.places)).toFixed(1) + " places"),
+        line("day", COLUMNS.map(column => String(column).padStart(7)).join("")),
         line("still running", byDay(runs, group => String(group.length))),
         line("money", byDay(runs, group => String(Math.round(mean(group.map(day => day.money)))))),
         line("popularity", byDay(runs, group => mean(group.map(day => day.summary.popularityAfter)).toFixed(2))),
@@ -325,8 +396,29 @@ const compare = (played: ReadonlyMap<string, readonly PlayedRun[]>): string => {
     });
     return [
         "What one change does by the end of the last day: the median gain, and in how many runs it came out ahead",
-        "  " + "".padEnd(30) + "money".padStart(8) + "ahead".padStart(10) + "worth".padStart(8) + "ahead".padStart(10) + "   (worth: with the cars sold)",
+        "  " + "".padEnd(30) + "money".padStart(8) + "ahead".padStart(10) + "worth".padStart(8) + "ahead".padStart(10) + "   (worth: with the train sold)",
         ...lines,
+    ].join("\n");
+};
+
+/** Every strategy on one line: how long it lasted, and how much money its runs had right after each licence was paid. */
+const describeSurvival = (played: ReadonlyMap<string, readonly PlayedRun[]>): string => {
+    const years = COLUMNS.filter(column => column % MONTHS_PER_YEAR === 0);
+    const cells = (values: readonly (string | number)[]): string => values.map(value => String(value).padStart(9)).join("");
+    return [
+        "Months lasted, out of " + DAYS + ", and the average money of those still running once each year's licence is paid",
+        "  " + "".padEnd(48) + cells(["min", "median", "max", "still on", "restr.", ...years.map(year => "day " + year)]),
+        ...[...played].map(([name, runs]) => {
+            const months = runs.map(run => run.days.length);
+            const money = years.map(year => {
+                const running = runs.filter(run => run.bankruptOn !== year).flatMap(run => run.days[year - 1] ?? []);
+                return running.length === 0 ? "-" : Math.round(mean(running.map(day => day.money)));
+            });
+            return "  " + name.padEnd(48) + cells([
+                Math.min(...months), quantile(months, 0.5), Math.max(...months), runs.filter(run => run.bankruptOn === null).length + "/" + runs.length,
+                runs.reduce((sum, run) => sum + run.restructuredOn.length, 0), ...money,
+            ]);
+        }),
     ].join("\n");
 };
 
@@ -371,5 +463,6 @@ for (const strategy of STRATEGIES) {
     played.set(strategy.name, runs);
     console.log(describe(strategy, runs) + "\n");
 }
+console.log(describeSurvival(played) + "\n");
 console.log(compare(played) + "\n");
 console.log(describeStations(played));
