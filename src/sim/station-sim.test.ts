@@ -3,11 +3,11 @@ import type { CarKind, FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE } from "../catalogue";
 import { makeRng, randInt } from "../rng";
 import type { Car, Train } from "../train";
-import { CENTRE, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
+import { CENTRE, FACINGS, STEP, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
 import type { Layout, Platform } from "./layout";
-import { buildLayout } from "./layout";
+import { buildLayout, cellOf, cellX, cellY } from "./layout";
 import type { Passenger } from "./station-sim";
-import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, makePassenger } from "./station-sim";
+import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, headingOf, makePassenger } from "./station-sim";
 
 /** Five minutes at the platform. Anything still moving then is never going to finish. */
 const TICK_CAP = 300 * TICKS_PER_SECOND;
@@ -244,6 +244,77 @@ describe("alighting", () => {
             return sim.tick;
         };
         expect(ticksFor("bunk")).toBeGreaterThan(ticksFor("seat"));
+    });
+});
+
+describe("which way people are turned", () => {
+    /** The starter train with its seats turned all four ways, a row to each. */
+    const turnedSeats = (): Train => {
+        const train = starterTrain();
+        FACINGS.forEach((facing, row) => train.cars[0]?.facing.fill(facing, (3 + row) * TRAIN_WIDTH, (4 + row) * TRAIN_WIDTH));
+        return train;
+    };
+
+    it("names each step by the way it goes, relative to the train", () => {
+        const from = cellOf(5, 5);
+        expect(headingOf(from, cellOf(6, 5))).toBe("right");
+        expect(headingOf(from, cellOf(4, 5))).toBe("left");
+        expect(headingOf(from, cellOf(5, 4))).toBe("forward");
+        expect(headingOf(from, cellOf(5, 6))).toBe("backward");
+        expect(headingOf(from, from)).toBeNull();
+    });
+
+    it("turns everyone along each step they take, changing places included", () => {
+        const layout = buildLayout(turnedSeats(), LONG);
+        const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(30), makeRng(1));
+        const wrong: string[] = [];
+        const seen = new Set<string>();
+        while (!sim.settledDown && sim.tick < TICK_CAP) {
+            const before = new Map(sim.passengers.map(p => [p, p.cell]));
+            sim.step();
+            for (const passenger of sim.passengers) {
+                const was = before.get(passenger);
+                if (was === undefined || was === passenger.cell) continue;
+                const [x, y] = STEP[passenger.heading];
+                seen.add(passenger.heading);
+                if (cellX(was) + x !== cellX(passenger.cell) || cellY(was) + y !== cellY(passenger.cell)) wrong.push(`tick ${sim.tick}: passenger ${passenger.id}`);
+            }
+        }
+        expect(wrong).toEqual([]);
+        expect(seen.size).toBe(FACINGS.length);
+    });
+
+    it("turns people the way their seat faces once they are in it", () => {
+        const sim = new StationSim(buildLayout(turnedSeats(), LONG), [], crowdOf(16), makeRng(1));
+        runToRest(sim);
+        // Some of these seats have their backs to the only way in, so not everyone finds a place
+        const seated = sim.passengers.filter(p => p.state === "settled");
+        expect(seated.length).toBeGreaterThan(8);
+        expect(seated.map(p => p.heading)).toEqual(seated.map(p => sim.layout.facing[p.cell]));
+        expect(new Set(seated.map(p => p.heading)).size).toBe(FACINGS.length);
+    });
+
+    it("keeps people seated as their seat faces at the next stop, and those standing as they stood", () => {
+        const car = makeCar(1, "basic");
+        car.cells[5 * TRAIN_WIDTH] = "seat";
+        car.facing[5 * TRAIN_WIDTH] = "right";
+        car.cells[7 * TRAIN_WIDTH + 4] = "pole";
+        const layout = buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+        const people = riders(layout, layout.spots.length, 1);
+        for (const passenger of people) passenger.heading = "backward";
+        const sim = new StationSim(layout, people, [], makeRng(1));
+        for (const passenger of sim.passengers) {
+            expect(passenger.heading).toBe(layout.spots[passenger.spot]?.kind === "seat" ? "right" : "backward");
+        }
+        expect(new Set(people.map(p => p.heading)).size).toBe(2);
+    });
+
+    it("has people waiting on the platform look at the train", () => {
+        for (const side of ["left", "right"] as const) {
+            const sim = new StationSim(buildLayout(starterTrain(), { side, length: 30 }), [], crowdOf(10), makeRng(1));
+            expect(sim.passengers.length).toBeGreaterThan(0);
+            expect(new Set(sim.passengers.map(p => p.heading))).toEqual(new Set([side === "left" ? "right" : "left"]));
+        }
     });
 });
 

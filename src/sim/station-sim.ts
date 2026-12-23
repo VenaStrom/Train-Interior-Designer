@@ -1,7 +1,9 @@
 import type { Rng } from "../rng";
 import { shuffle } from "../rng";
+import type { Facing } from "../train";
+import { FACINGS, STEP } from "../train";
 import type { Layout } from "./layout";
-import { cellY } from "./layout";
+import { cellX, cellY } from "./layout";
 import { UNREACHABLE, distanceField } from "./paths";
 
 /** The simulation moves in steps of a tenth of a second. */
@@ -41,6 +43,8 @@ export type Passenger = {
     fromCell: number;
     moveStart: number;
     moveEnd: number;
+    /** The way they are turned, relative to the train: along the step under way or last taken, or as their seat faces once in it. */
+    heading: Facing;
     /** Index of their place in the layout's spots, or -1. */
     spot: number;
     /** Stations still to pass before theirs. At 0 they want off here. */
@@ -66,10 +70,14 @@ export type Passenger = {
 };
 
 export const makePassenger = (id: number, stops: number, willingness: number, stepTicks: number): Passenger => ({
-    id, state: "boarding", cell: -1, fromCell: -1, moveStart: 0, moveEnd: 0, spot: -1,
+    id, state: "boarding", cell: -1, fromCell: -1, moveStart: 0, moveEnd: 0, heading: "forward", spot: -1,
     stopsLeft: stops, stops, willingness, fare: 0, stepTicks, comfort: 0, drowsy: 1,
     aboard: false, stuck: false, wronged: false, blockedTicks: 0,
 });
+
+/** The way someone turns to step from one cell to the one beside it, or null when that is not a single step. */
+export const headingOf = (from: number, to: number): Facing | null =>
+    FACINGS.find(facing => STEP[facing][0] === cellX(to) - cellX(from) && STEP[facing][1] === cellY(to) - cellY(from)) ?? null;
 
 export type Departure = {
     /** Everyone on the train as it leaves, each in their place. */
@@ -134,7 +142,7 @@ export class StationSim {
             passenger.fromCell = spot.cell;
             passenger.moveStart = 0;
             passenger.moveEnd = 0;
-            passenger.state = "settled";
+            this.settle(passenger);
             passenger.aboard = true;
             passenger.stuck = false;
             passenger.blockedTicks = 0;
@@ -239,12 +247,19 @@ export class StationSim {
         return field;
     }
 
-    /** Puts someone on the platform and has them pick a place on the train. */
+    /** Someone is in their place, turned the way it faces. Standing room faces no way, so there they stay as they came. */
+    private settle(passenger: Passenger): void {
+        passenger.state = "settled";
+        if (this.layout.furniture[passenger.cell]) passenger.heading = this.layout.facing[passenger.cell] ?? passenger.heading;
+    }
+
+    /** Puts someone on the platform, turned to the train, and has them pick a place on it. */
     private enter(passenger: Passenger, cell: number): void {
         passenger.cell = cell;
         passenger.fromCell = cell;
         passenger.moveStart = this.tick;
         passenger.moveEnd = this.tick;
+        passenger.heading = this.layout.platform?.side === "right" ? "left" : "right";
         this.occupant[cell] = passenger;
         this.passengers.push(passenger);
         if (!this.claim(passenger)) {
@@ -293,7 +308,7 @@ export class StationSim {
         if (passenger.state === "boarding") {
             const spot = this.layout.spots[passenger.spot];
             if (spot?.cell === passenger.cell) {
-                passenger.state = "settled";
+                this.settle(passenger);
                 return;
             }
             field = this.fieldTo(passenger.spot);
@@ -358,6 +373,7 @@ export class StationSim {
         const isOnPlatform = this.layout.tiles[cell] === "platform";
         if (this.occupant[passenger.cell] === passenger) this.occupant[passenger.cell] = null;
         this.occupant[cell] = passenger;
+        passenger.heading = headingOf(passenger.cell, cell) ?? passenger.heading;
         passenger.fromCell = passenger.cell;
         passenger.cell = cell;
         passenger.moveStart = this.tick;
