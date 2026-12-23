@@ -13,8 +13,6 @@ Nothing queued. Pull from the backlog.
 
 ## Waiting on you
 
-- **Pull requests, or straight to `main`?** CI already runs the checks on every push to `main` and on every pull request.
-  I am still committing straight to `main` after running the same checks here. Say if you would rather I open pull requests.
 
 - **Balance changes the playthroughs suggest.** None applied. In the order I would try them:
   crowds growing 6% a month instead of 3% (then a second car pays); engine trouble cutting power to 80% instead of 70%;
@@ -73,7 +71,7 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
-- **Decided:** the rim round the cars stays, the station opens sideways, the pinch zoom works on the real trackpad, and `main` gets pushed.
+- **Decided:** the rim round the cars stays, the station opens sideways, the pinch zoom works on the real trackpad, and work goes straight to `main` for now and gets pushed.
 - **Tests caught up**: the hover marks, the zoom wheel, solid edges, the reach of flower pots, crossing a table, and boarders keeping
   out of a doorway while people come out. From now on a feature and its test land together.
 - **The balance playthroughs live in the repo** as `yarn balance`, rerun, with what they found in the backlog.
