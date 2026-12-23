@@ -150,6 +150,16 @@ const doorTile = (colour: Colour): Picture => {
     return tile;
 };
 
+/**
+ * The strip of platform against the train, for a platform on the left: the bright line down the right edge is
+ * the side the train is on. The game mirrors this picture for a platform on the right.
+ */
+const platformEdgeTile = (colour: Colour): Picture => {
+    const tile = floorTile(colour);
+    rect(tile, CELL - 3 * UNIT, 0, 2 * UNIT, CELL, shade(colour, 1.7));
+    return tile;
+};
+
 const gangwayTile = (): Picture => {
     const colour = hex(COLOURS.gangway);
     const tile = picture(CELL, CELL);
@@ -203,7 +213,7 @@ const slots: [name: string, art: Picture][] = [
     ["door-open", doorTile(hex(COLOURS.doorOpen))],
     ["gangway", gangwayTile()],
     ["platform", floorTile(hex(COLOURS.platform))],
-    ["platform-edge", floorTile(hex(COLOURS.platformEdge))],
+    ["platform-edge", platformEdgeTile(hex(COLOURS.platformEdge))],
     ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
     ["passenger", passenger()],

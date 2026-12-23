@@ -2,7 +2,7 @@ import type { FurnitureKind } from "./catalogue";
 import { CARS, FURNITURE, LOCOS } from "./catalogue";
 import { COLOURS, FLOOR_TINT } from "./colours";
 import type { Layout, TileKind } from "./sim/layout";
-import { GRID_WIDTH, TRAIN_X, cellX, cellY } from "./sim/layout";
+import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
 import type { Facing, Unit } from "./train";
@@ -185,7 +185,7 @@ export const drawWalls = (ctx: CanvasRenderingContext2D, view: View, kind: Furni
 const tileLook = (layout: Layout, cell: number, tile: TileKind, open: boolean): [id: string, colour: string, glyph: string] => {
     if (tile === "door") return open ? ["door-open", COLOURS.doorOpen, "D"] : ["door", COLOURS.doorShut, "D"];
     if (tile === "gangway") return ["gangway", COLOURS.gangway, ""];
-    if (tile === "platform") return layout.exits.includes(cell) ? ["platform-edge", COLOURS.platformEdge, ""] : ["platform", COLOURS.platform, ""];
+    if (tile === "platform") return isPlatformEdge(cell) ? ["platform-edge", COLOURS.platformEdge, ""] : ["platform", COLOURS.platform, ""];
     const unit = layout.units.find(u => u.type === "car" && u.index === layout.carOf[cell]);
     const kind = unit?.type === "car" ? unit.car.kind : "basic";
     return ["floor-" + kind, FLOOR_TINT[kind], ""];
@@ -229,8 +229,9 @@ export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: La
     layout.tiles.forEach((tile, cell) => {
         if (tile === "void" || tile === "loco") return;
         const [id, colour, glyph] = tileLook(layout, cell, tile, open.has(cell));
-        // Door art is drawn for the left wall and flipped for the right one
-        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph, 0, tile === "door" && cellX(cell) === TRAIN_X + TRAIN_WIDTH - 1);
+        // Door art is drawn for the left wall, and platform edge art for a platform on the left. Both are flipped for the right
+        const flipped = (tile === "door" && cellX(cell) === TRAIN_X + TRAIN_WIDTH - 1) || (tile === "platform" && cellX(cell) === TRAIN_X + TRAIN_WIDTH);
+        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph, 0, flipped);
         const item = layout.furniture[cell];
         if (item) drawFurniture(ctx, view, item, layout.facing[cell] ?? "forward", cellX(cell), cellY(cell));
     });

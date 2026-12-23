@@ -72,6 +72,8 @@ export type Layout = {
 };
 
 export const cellX = (cell: number): number => cell % GRID_WIDTH;
+/** Whether a cell is in the one column of platform right against the train, on either side of it. */
+export const isPlatformEdge = (cell: number): boolean => cell % GRID_WIDTH === TRAIN_X - 1 || cell % GRID_WIDTH === TRAIN_X + TRAIN_WIDTH;
 export const cellY = (cell: number): number => Math.floor(cell / GRID_WIDTH);
 export const cellOf = (x: number, y: number): number => y * GRID_WIDTH + x;
 

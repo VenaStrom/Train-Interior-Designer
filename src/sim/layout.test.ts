@@ -6,7 +6,7 @@ import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from
 import type { Side } from "./layout";
 import {
     GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
-    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain,
+    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge,
 } from "./layout";
 
 type Item = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
@@ -71,6 +71,16 @@ describe("the platform", () => {
             expect(layout.platformCells).toHaveLength(34 * PLATFORM_WIDTH);
             expect(layout.exits).toHaveLength(34);
             expect(layout.exits.every(cell => cellX(cell) === (side === "left" ? 0 : GRID_WIDTH - 1))).toBe(true);
+        }
+    });
+
+    it("has one column of edge, the one against the train", () => {
+        for (const side of SIDES) {
+            const layout = buildLayout(starterTrain(), { side, length: 34 });
+            const edge = layout.platformCells.filter(isPlatformEdge);
+            expect(edge).toHaveLength(34);
+            expect(edge.every(cell => cellX(cell) === (side === "left" ? TRAIN_X - 1 : TRAIN_X + TRAIN_WIDTH))).toBe(true);
+            expect(edge.some(cell => layout.exits.includes(cell))).toBe(false);
         }
     });
 
