@@ -13,11 +13,18 @@ Nothing queued. Pull from the backlog.
 
 ## Waiting on you
 
-- **Try the pinch zoom on the real trackpad.** It only got tested with made-up wheel events. If it is jumpy or dead, say which.
-- **Rim round the cars: keep or drop?** Locomotives now sit straight on the background; cars still get a thin dark rim.
-- **Station view: sideways or upright by default?** Sideways for now, R turns it.
-- **Push `main` to GitHub?** Nothing of mine is pushed until you say so.
+- **Pull requests, or straight to `main`?** CI already runs the checks on every push to `main` and on every pull request.
+  I am still committing straight to `main` after running the same checks here. Say if you would rather I open pull requests.
+
+- **Balance changes the playthroughs suggest.** None applied. In the order I would try them:
+  crowds growing 6% a month instead of 3% (then a second car pays); engine trouble cutting power to 80% instead of 70%;
+  comfy seats worth 0.3 instead of 0.2 together with a harsher mark for being left behind and popularity counting for more
+  in what people will pay; and maybe 1,100 to start with instead of 1,000. Say which, if any.
+
+## Yours, whenever
+
 - **Art still on placeholders:** `loco-cargo`, `floor-basic`, `floor-subway`, `floor-cargo`, `platform`, `platform-edge`.
+  `platform-edge` changed meaning: it is now the strip against the train, drawn for a platform on the left.
 
 ## Backlog
 
@@ -38,15 +45,18 @@ Nothing queued. Pull from the backlog.
 - **Show what helps a seat while placing the seat.** Placing a table rings the seats it helps; placing a seat does not yet ring the tables that help it.
 - **Two-finger scroll in the station pans instead of zooming.** The game cannot tell it from a mouse wheel yet.
 
-### Balance, from the automated playthroughs
+### Balance, from `yarn balance` (20 seeds, 12 days, rerun 2026-12-23)
 
-- Popularity hardly moves: it stays between about 43% and 62%.
-- A second car hardly pays for itself.
-- Leaving a station early is never worth it.
+- **A third car never pays**, about 3,600 behind in every run: two cars already leave only about six people a day behind.
+- **A second car pays back slowly**: more a day, but still about 480 behind in cash on day 12.
+- **Comfort is a trap**: a car of comfy seats and flower pots ends about 4,700 behind a car full of plain seats.
+- **A full single car snowballs** to about 6,000 with little worth buying.
+- **Popularity hardly moves**: between about 46% and 65%.
+- **Leaving a station early never pays.**
+- **Engine trouble sinks three cars on one locomotive**: fines of about 400 that day. No bot buys a second locomotive, so that way out is untested.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
-- The late fine went up to 1 a second without the playthroughs being run again. Nor have they been run since seats got backs, tables stopped blocking and flower pots got a reach.
-- No test notices if boarders stop waiting for people getting off.
+- Seat backs, passable tables and the reach of flower pots did not move the results for these bots.
 
 ### Content from the design document
 
@@ -63,6 +73,11 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Decided:** the rim round the cars stays, the station opens sideways, the pinch zoom works on the real trackpad, and `main` gets pushed.
+- **Tests caught up**: the hover marks, the zoom wheel, solid edges, the reach of flower pots, crossing a table, and boarders keeping
+  out of a doorway while people come out. From now on a feature and its test land together.
+- **The balance playthroughs live in the repo** as `yarn balance`, rerun, with what they found in the backlog.
+- **The platform edge is one column, against the train**, mirrored for a platform on the right. The rest is plain platform.
 - **Flower pots have a reach**: two cells in every direction inside their own car, not the whole car. Hovering one outlines the reach and rings the seats in it.
 - **Tables can be climbed across**, five times slower than open floor, so a comfy seat facing one can be got into. Seats beside a table keep the bonus.
 - **What a piece does good to shows on hover**: green rings on the seats a table helps, on the floor a pole turns into standing room, and on the seats a flower pot reaches. Fainter where it only would help, or where a pot is one too many to count.
