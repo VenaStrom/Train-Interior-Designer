@@ -5,12 +5,10 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Four agents, each on its own branch, merged into `main` one at a time once the checks pass.
+Three agents still out, each on its own branch, merged into `main` one at a time once the checks pass.
 
 - **Waiting marks by the doors**, as a station attribute: where there are none, boarders crowd the doorway. *(from notes.md)*
 - **Passengers in bunks travel more stations.** *(from notes.md)*
-- **Passengers face the way they walk, with a walk cycle**, and face the way their seat does once sitting. *(from notes.md)*
-- **Two-finger scroll in the station pans instead of zooming.**
 - **Ctrl+Z in the workshop.** *(from notes.md)*
 - **Show what helps a seat while placing the seat**: the tables beside it and the flower pots that reach it.
 - **The line picker draws its stations**, with platform lengths against the train's. *(from notes.md)*
@@ -32,6 +30,11 @@ Four agents, each on its own branch, merged into `main` one at a time once the c
 
 ## Yours, whenever
 
+- **Redraw `passenger.png` from above, facing up.** The game now turns people to the way they walk or sit, so the face
+  drawn from the front lies on its side half the time. `passenger-walk-1.png` and `passenger-walk-2.png` are new: the two
+  frames of the walk, same size and facing. Until they match, walkers are a grey placeholder figure.
+- **Try two-finger scrolling in the station on the real trackpad.** It should pan now, and a mouse wheel or pinch should
+  still zoom. It was only tried with made-up events.
 - **Art still on placeholders:** `loco-cargo`, `floor-basic`, `floor-subway`, `floor-cargo`, `platform`, `platform-edge`.
   `platform-edge` changed meaning: it is now the strip against the train, drawn for a platform on the left.
 
@@ -69,6 +72,8 @@ Four agents, each on its own branch, merged into `main` one at a time once the c
 
 ## Done
 
+- **Passengers face the way they walk and the way their seat faces**, with a two-frame walk cycle. *(from notes.md)*
+- **Two fingers on a touchpad pan the station view**; a mouse wheel or a pinch still zooms.
 - **Decided:** the rim round the cars stays, the station opens sideways, the pinch zoom works on the real trackpad, and work goes straight to `main` for now and gets pushed.
 - **Tests caught up**: the hover marks, the zoom wheel, solid edges, the reach of flower pots, crossing a table, and boarders keeping
   out of a doorway while people come out. From now on a feature and its test land together.
