@@ -5,11 +5,22 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Nothing in progress.
+Four agents, each on its own branch, merged into `main` one at a time once the checks pass.
+
+- **Waiting marks by the doors**, as a station attribute: where there are none, boarders crowd the doorway. *(from notes.md)*
+- **Passengers in bunks travel more stations.** *(from notes.md)*
+- **Passengers face the way they walk, with a walk cycle**, and face the way their seat does once sitting. *(from notes.md)*
+- **Two-finger scroll in the station pans instead of zooming.**
+- **Ctrl+Z in the workshop.** *(from notes.md)*
+- **Show what helps a seat while placing the seat**: the tables beside it and the flower pots that reach it.
+- **The line picker draws its stations**, with platform lengths against the train's. *(from notes.md)*
+- **Walkway tiles** that passengers prefer to walk on. *(from notes.md)*
 
 ## Next up
 
-Nothing queued. Pull from the backlog.
+- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
+  while they are in it. On the next day's line they pick a station and travel there. *(from notes.md)* Starts once the four
+  above are merged, because it reaches into the same files as three of them.
 
 ## Waiting on you
 
@@ -28,20 +39,7 @@ Nothing queued. Pull from the backlog.
 
 ### Gameplay
 
-- **Walkway tiles.** A floor tile passengers prefer to walk on, so they stop climbing over seats. *(from notes.md)*
-- **Waiting marks by the doors.** A station attribute: marks on the platform that make boarders wait to the side while people
-  get off, which shortens the stop. Other ideas for the same thing were a guard or a sign bought for the next run. The simulation
-  already has boarders hold back a little near a door; this would make how well they do it depend on the station. *(from notes.md)*
-- **Passengers in bunks travel more stations.** *(from notes.md)*
-- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
-  while they are in it. On the next day's line they pick a station and travel there. *(from notes.md)*
-- **The line picker draws its stations.** One picture per station so they can be counted at a glance, with the platform drawn to
-  its length and maybe colour coded, and the station building coloured to mark things like guards. *(from notes.md)*
-- **Passengers face the way they walk, with a walk cycle**, and face the way their seat does once sitting. *(from notes.md)*
-- **Ctrl+Z in the workshop.** *(from notes.md)*
-- **Rising costs or another clock.** Once a run is stable nothing ends it.
-- **Show what helps a seat while placing the seat.** Placing a table rings the seats it helps; placing a seat does not yet ring the tables that help it.
-- **Two-finger scroll in the station pans instead of zooming.** The game cannot tell it from a mouse wheel yet.
+- **Rising costs or another clock.** Once a run is stable nothing ends it. *To talk through first.*
 
 ### Balance, from `yarn balance` (20 seeds, 12 days, rerun 2026-12-23)
 
