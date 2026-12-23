@@ -19,6 +19,7 @@ export const COLOURS = {
     plant: "#4f9a4a",
     selected: "#f2f2f2",
     hover: "#ffffff",
+    wall: "#ff5252",
     marker: "#e0a93f",
     boarding: "#f2c14e",
     settled: "#e9e9e9",

@@ -4,7 +4,7 @@ import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ART_CELL, drawFurniture, drawLayout, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
+import { ART_CELL, drawFurniture, drawLayout, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -14,7 +14,7 @@ import {
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import type { Facing } from "../train";
 import {
-    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
@@ -29,6 +29,8 @@ const START_CELL = ART_CELL * 2;
 /** Zooming out stops here. Any smaller and the cells are too small to aim at. */
 const SMALLEST_CELL = ART_CELL;
 const TOP_MARGIN = 28;
+/** How strongly the solid edges of the pieces around the cursor are marked, against 1 for the piece under it. */
+const NEARBY_WALLS = 0.4;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
 export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
@@ -81,13 +83,28 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         ctx.fillRect(0, 0, width, height);
         drawLayout(ctx, now, layout, { selectedUnit: selected, markers: markers() });
 
-        // A faint copy of what a click here would place, so its facing shows before it is bought
         const unit = hover ? layout.units[hover.unit] : undefined;
-        if (hover && unit?.type === "car" && tool !== "remove" && !painting && canBuild(unit.car.kind, hover.x, hover.y)
-            && !(cellAt(unit.car, hover.x, hover.y) === tool && facingAt(unit.car, hover.x, hover.y) === facing)) {
-            ctx.globalAlpha = 0.55;
-            drawFurniture(ctx, now, tool, facing, TRAIN_X + hover.x, unit.offset + hover.y);
-            ctx.globalAlpha = 1;
+        if (hover && unit?.type === "car") {
+            // A faint copy of what a click here would place, so its facing shows before it is bought
+            const ghost = tool !== "remove" && !painting && canBuild(unit.car.kind, hover.x, hover.y)
+                && !(cellAt(unit.car, hover.x, hover.y) === tool && facingAt(unit.car, hover.x, hover.y) === facing);
+            if (ghost && tool !== "remove") {
+                ctx.globalAlpha = 0.55;
+                drawFurniture(ctx, now, tool, facing, TRAIN_X + hover.x, unit.offset + hover.y);
+                ctx.globalAlpha = 1;
+            }
+
+            // The edges nobody can step across: bright on the piece under the cursor, fainter on the eight around it
+            for (let y = hover.y - 1; y <= hover.y + 1; y++) {
+                for (let x = hover.x - 1; x <= hover.x + 1; x++) {
+                    if (!inCar(unit.car.kind, x, y)) continue;
+                    const here = x === hover.x && y === hover.y;
+                    const item = here && ghost && tool !== "remove" ? tool : cellAt(unit.car, x, y);
+                    if (!item) continue;
+                    const way = here && ghost ? facing : facingAt(unit.car, x, y);
+                    drawWalls(ctx, now, item, way, TRAIN_X + x, unit.offset + y, here ? 1 : NEARBY_WALLS);
+                }
+            }
         }
 
         ctx.font = "12px monospace";

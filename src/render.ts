@@ -142,16 +142,27 @@ export const drawFurniture = (ctx: CanvasRenderingContext2D, view: View, kind: F
     const hadArt = spriteFor(kind) !== undefined;
     drawTile(ctx, view, kind, gridX, gridY, COLOURS[kind], FURNITURE[kind].glyph, FACINGS.indexOf(facing));
     if (hadArt) return;
-
     // Without art, a dark bar along each solid edge
-    const [left, top, width, height] = boundsOf(view, gridX, gridY, 1, 1);
-    const bar = Math.max(2, Math.round(view.cell * 0.2));
     ctx.fillStyle = COLOURS.body;
+    fillWalls(ctx, view, kind, facing, gridX, gridY, Math.max(2, Math.round(view.cell * 0.2)));
+};
+
+/** Fills a bar just inside each solid edge of a piece of furniture, in whatever colour is set. */
+const fillWalls = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number, bar: number): void => {
+    const [left, top, width, height] = boundsOf(view, gridX, gridY, 1, 1);
     for (const [wallX, wallY] of wallsOf(kind, facing)) {
         const [stepX, stepY] = view.sideways ? [wallY, -wallX] : [wallX, wallY];
         if (stepX !== 0) ctx.fillRect(stepX > 0 ? left + width - bar : left, top, bar, height);
         else ctx.fillRect(left, stepY > 0 ? top + height - bar : top, width, bar);
     }
+};
+
+/** Marks the edges of a piece that nobody can step across. `strength` is 1 for the piece being pointed at, less for the ones around it. */
+export const drawWalls = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number, strength = 1): void => {
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = COLOURS.wall;
+    fillWalls(ctx, view, kind, facing, gridX, gridY, Math.max(2, Math.round(view.cell * 0.1)));
+    ctx.globalAlpha = 1;
 };
 
 const tileLook = (layout: Layout, cell: number, tile: TileKind, open: boolean): [id: string, colour: string, glyph: string] => {
