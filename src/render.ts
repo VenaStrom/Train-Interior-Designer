@@ -259,6 +259,14 @@ export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: La
         if (item) drawFurniture(ctx, view, item, layout.facing[cell] ?? "forward", cellX(cell), cellY(cell));
     });
 
+    // Waiting marks lie on top of the platform, and like its edge they are drawn for a platform on the left
+    for (const cell of layout.waitingMarks) {
+        if (drawSprite(ctx, view, "platform-mark", cellX(cell), cellY(cell), 1, 1, 0, cellX(cell) === TRAIN_X + TRAIN_WIDTH)) continue;
+        const inset = Math.round(view.cell * 0.2);
+        ctx.fillStyle = COLOURS.platformMark;
+        frameCells(ctx, view, cellX(cell), cellY(cell), 1, 1, -inset - Math.max(1, Math.round(view.cell * 0.1)), -inset);
+    }
+
     for (const marker of options.markers ?? []) {
         // Starts just clear of the train, where the vehicle names end
         const [x0, y0] = toCanvas(view, TRAIN_X - 0.3, marker.row);

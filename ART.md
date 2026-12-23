@@ -34,6 +34,7 @@ edges so the grid stays visible; real art can drop it.
 | `gangway.png` | 16 x 16 | grey with dark sides | The bridge between two coupled cars. One cell wide, passengers walk across it |
 | `platform.png` | 16 x 16 | warm grey | Station platform |
 | `platform-edge.png` | 16 x 16 | darker warm grey, bright line down the right edge | The one strip of platform right against the train. Draw it for a platform on the **left** of the train, so the train is past the right edge of the picture. The game mirrors it for a platform on the right. The rest of the platform, out to where people enter and leave, is `platform.png` |
+| `platform-mark.png` | 16 x 16 | yellow outline of a box, transparent around it | A waiting mark, painted on the ground either side of each open door at the stations that have them. Drawn on top of `platform-edge.png`, so keep the background transparent. Like the edge, draw it for a platform on the **left**, with the train past the right edge. The game mirrors it for a platform on the right |
 
 ### Furniture
 

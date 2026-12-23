@@ -7,6 +7,7 @@ import { helpedBy, helpersOf, reachOf, walledAround } from "../hints";
 import type { View } from "../render";
 import { ART_CELL, drawBoost, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
+import { markedStops } from "../route";
 import type { RunState } from "../run";
 import {
     MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, moveCar, moveLoco, offersFor,
@@ -311,7 +312,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         const length = trainLength(run.train);
         const pays = meanWillingness(run.popularity, offer.fareScale, offers.event?.willingness ?? 1);
         const table = el("table", {}, [
-            el("tr", {}, ["station", "platform", "crowd", "stop", "run"].map(text => el("th", { text }))),
+            el("tr", {}, ["station", "platform", "marks", "crowd", "stop", "run"].map(text => el("th", { text }))),
             ...offer.stations.map((station, at) => {
                 const short = station.platform.length < length;
                 const last = at === offer.stations.length - 1;
@@ -322,6 +323,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                         text: station.platform.length + " " + station.platform.side,
                         title: short ? "The last " + (length - station.platform.length) + " rows of the train stop past the end of this platform." : undefined,
                     }),
+                    el("td", { text: !last && station.waitingMarks ? "yes" : "-", title: "Waiting marks: passengers let others off before they board." }),
                     el("td", { text: last ? "-" : "~" + crowdSize(station.crowd, run.popularity, offers.event?.crowd ?? 1, 0) }),
                     el("td", { text: clock(station.dwell) }),
                     el("td", { text: at === 0 ? "-" : clock(station.legTime) }),
@@ -341,7 +343,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 row("passengers pay up to about", money(pays) + " a stop", run.price > pays ? "warn" : undefined),
             ]),
             // Only the chosen line shows its whole timetable, so all three fit without scrolling
-            ...(chosen ? [table] : [row("stops", offer.stations.length + ", shortest platform " + shortest + " rows", shortest < length ? "warn" : undefined)]),
+            ...(chosen ? [table] : [row("stops", offer.stations.length + ", shortest platform " + shortest + " rows, marks at " + markedStops(offer), shortest < length ? "warn" : undefined)]),
         ]);
         card.addEventListener("click", () => {
             run.routeChoice = index;

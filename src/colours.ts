@@ -10,6 +10,7 @@ export const COLOURS = {
     gangway: "#56636e",
     platform: "#77776d",
     platformEdge: "#63635b",
+    platformMark: "#d8c56a",
     /** A platform on the line picker, where it is a thin bar on a dark card and has to stand out more than a floor. */
     platformBar: "#a9a99c",
     station: "#a0522d",

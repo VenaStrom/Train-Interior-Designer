@@ -160,6 +160,20 @@ const platformEdgeTile = (colour: Colour): Picture => {
     return tile;
 };
 
+/**
+ * A waiting mark, painted on the platform beside a door: an empty box, clear of the bright line of the platform edge.
+ * The rest is see-through, and it is mirrored together with the edge.
+ */
+const platformMarkTile = (colour: Colour): Picture => {
+    const tile = picture(CELL, CELL);
+    const box = 10 * UNIT;
+    rect(tile, 2 * UNIT, 3 * UNIT, box, UNIT, colour);
+    rect(tile, 2 * UNIT, 12 * UNIT, box, UNIT, colour);
+    rect(tile, 2 * UNIT, 3 * UNIT, UNIT, box, colour);
+    rect(tile, 11 * UNIT, 3 * UNIT, UNIT, box, colour);
+    return tile;
+};
+
 const gangwayTile = (): Picture => {
     const colour = hex(COLOURS.gangway);
     const tile = picture(CELL, CELL);
@@ -232,6 +246,7 @@ const slots: [name: string, art: Picture][] = [
     ["gangway", gangwayTile()],
     ["platform", floorTile(hex(COLOURS.platform))],
     ["platform-edge", platformEdgeTile(hex(COLOURS.platformEdge))],
+    ["platform-mark", platformMarkTile(hex(COLOURS.platformMark))],
     ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
     ["passenger", passenger(null)],

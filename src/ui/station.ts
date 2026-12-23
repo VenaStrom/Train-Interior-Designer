@@ -70,6 +70,11 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
             el("span", { text: day.route.name }),
             ...(day.eventName ? [el("span", { class: "warn", text: day.eventName })] : []),
             el("span", { text: "platform: " + station.platform.length + " rows, " + station.platform.side + " side" }),
+            el("span", {
+                class: station.waitingMarks ? undefined : "dim",
+                text: station.waitingMarks ? "waiting marks" : "no waiting marks",
+                title: station.waitingMarks ? "Passengers wait beside the doors until others are off." : "Passengers push in while others are still getting off.",
+            }),
             ...(lastLeg ? [el("span", {
                 class: lastLeg.delayIn > 0 ? "bad" : "dim",
                 text: "ran here at " + percent(lastLeg.speed) + " speed"
