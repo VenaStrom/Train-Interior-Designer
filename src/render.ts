@@ -1,11 +1,12 @@
+import type { FurnitureKind } from "./catalogue";
 import { CARS, FURNITURE, LOCOS } from "./catalogue";
 import { COLOURS, FLOOR_TINT } from "./colours";
 import type { Layout, TileKind } from "./sim/layout";
 import { GRID_WIDTH, TRAIN_X, cellX, cellY } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
-import { TRAIN_WIDTH } from "./train";
-import type { Unit } from "./train";
+import type { Facing, Unit } from "./train";
+import { BEHIND, FACINGS, TRAIN_WIDTH } from "./train";
 
 /** Pixels to a cell in the art. Cells are drawn at whole multiples of it so pixel art stays crisp. */
 export const ART_CELL = 16;
@@ -83,8 +84,14 @@ const drawGlyph = (ctx: CanvasRenderingContext2D, view: View, glyph: string, cen
     ctx.fillText(glyph, centreX, centreY + view.cell * 0.04);
 };
 
-/** Draws art over a block of cells, turned with the view. Returns false when there is no art for the id. */
-const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, across: number, along: number, mirrored = false): boolean => {
+/** Quarter turns clockwise as canvas transforms, written out so they are exact. */
+const QUARTER_TURNS = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]] as const;
+
+/**
+ * Draws art over a block of cells, turned with the view and then `turns` quarters clockwise on top of that.
+ * Returns false when there is no art for the id.
+ */
+const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, across: number, along: number, turns = 0, mirrored = false): boolean => {
     const image = spriteFor(id);
     if (!image) return false;
     const [x0, y0] = toCanvas(view, gridX, gridY);
@@ -97,25 +104,46 @@ const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(left + width / 2, top + height / 2);
-    // Art is drawn with the front of the train up. A quarter turn written out, so it is exact
-    if (view.sideways) ctx.transform(0, -1, 1, 0, 0, 0);
+    // Art is drawn with the front of the train up, and the sideways view has the front at the left
+    const quarters = (turns + (view.sideways ? 3 : 0)) % 4;
+    const [a, b, c, d] = QUARTER_TURNS[quarters] ?? QUARTER_TURNS[0];
+    ctx.transform(a, b, c, d, 0, 0);
     if (mirrored) ctx.scale(-1, 1);
-    const drawnWidth = view.sideways ? height : width;
-    const drawnHeight = view.sideways ? width : height;
+    const drawnWidth = quarters % 2 === 1 ? height : width;
+    const drawnHeight = quarters % 2 === 1 ? width : height;
     ctx.drawImage(image, -drawnWidth / 2, -drawnHeight / 2, drawnWidth, drawnHeight);
     ctx.restore();
     return true;
 };
 
 /** One cell: its art if there is any, otherwise a flat tile with a letter on it. */
-const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, colour: string, glyph: string, mirrored = false): void => {
-    if (drawSprite(ctx, view, id, gridX, gridY, 1, 1, mirrored)) return;
+const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: number, gridY: number, colour: string, glyph: string, turns = 0, mirrored = false): void => {
+    if (drawSprite(ctx, view, id, gridX, gridY, 1, 1, turns, mirrored)) return;
     ctx.fillStyle = colour;
     fillCells(ctx, view, gridX, gridY, 1, 1, Math.min(1, view.cell * 0.04));
     if (glyph) {
         const [x, y] = toCanvas(view, gridX, gridY);
         drawGlyph(ctx, view, glyph, x + view.cell / 2, y + view.cell / 2, COLOURS.text);
     }
+};
+
+/**
+ * One piece of furniture, turned to the way it faces. Art is drawn facing the front of the train,
+ * so a seat's back rest is along the bottom of its picture.
+ */
+export const drawFurniture = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number): void => {
+    const hadArt = spriteFor(kind) !== undefined;
+    drawTile(ctx, view, kind, gridX, gridY, COLOURS[kind], FURNITURE[kind].glyph, FACINGS.indexOf(facing));
+    if (hadArt || !FURNITURE[kind].back) return;
+
+    // Without art, a dark bar along the edge the back rest is on
+    const [behindX, behindY] = BEHIND[facing];
+    const [stepX, stepY] = view.sideways ? [behindY, -behindX] : [behindX, behindY];
+    const [left, top, width, height] = boundsOf(view, gridX, gridY, 1, 1);
+    const bar = Math.max(2, Math.round(view.cell * 0.2));
+    ctx.fillStyle = COLOURS.body;
+    if (stepX !== 0) ctx.fillRect(stepX > 0 ? left + width - bar : left, top, bar, height);
+    else ctx.fillRect(left, stepY > 0 ? top + height - bar : top, width, bar);
 };
 
 const tileLook = (layout: Layout, cell: number, tile: TileKind, open: boolean): [id: string, colour: string, glyph: string] => {
@@ -166,9 +194,9 @@ export const drawLayout = (ctx: CanvasRenderingContext2D, view: View, layout: La
         if (tile === "void" || tile === "loco") return;
         const [id, colour, glyph] = tileLook(layout, cell, tile, open.has(cell));
         // Door art is drawn for the left wall and flipped for the right one
-        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph, tile === "door" && cellX(cell) === TRAIN_X + TRAIN_WIDTH - 1);
+        drawTile(ctx, view, id, cellX(cell), cellY(cell), colour, glyph, 0, tile === "door" && cellX(cell) === TRAIN_X + TRAIN_WIDTH - 1);
         const item = layout.furniture[cell];
-        if (item) drawTile(ctx, view, item, cellX(cell), cellY(cell), COLOURS[item], FURNITURE[item].glyph);
+        if (item) drawFurniture(ctx, view, item, layout.facing[cell] ?? "forward", cellX(cell), cellY(cell));
     });
 
     for (const marker of options.markers ?? []) {

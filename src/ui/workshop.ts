@@ -4,18 +4,24 @@ import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ART_CELL, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
+import { ART_CELL, drawFurniture, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
     MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, moveCar, moveLoco, offersFor,
-    placeFurniture, sellCar, sellLoco, setLighting, setPrice,
+    placeFurniture, sellCar, sellLoco, setLighting, setPrice, turnFurniture,
 } from "../run";
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
-import { cellAt, carResale, canBuild, dailyUpkeep, isDoor, locoResale, powerOf, speedFactor, trainLength, weightOf } from "../train";
+import type { Facing } from "../train";
+import {
+    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+} from "../train";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas } from "./dom";
 
 type Tool = FurnitureKind | "remove";
+
+/** The workshop always shows the train front up, so each facing has an arrow. */
+const ARROW: Record<Facing, string> = { forward: "^", right: ">", backward: "v", left: "<" };
 
 /** Pixels per cell. Fixed, so a long train scrolls instead of shrinking under the cursor, and twice the art so it stays crisp. */
 const CELL = ART_CELL * 2;
@@ -24,11 +30,15 @@ const TOP_MARGIN = 28;
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
 export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
     let tool: Tool = "seat";
+    /** The way the next thing placed will face. */
+    let facing: Facing = "forward";
+    /** The cell under the cursor, to preview what a click would place. */
+    let hover: ReturnType<typeof pickUnit> = null;
     let layout = buildLayout(run.train, null);
     let selected = layout.units.findIndex(unit => unit.type === "car");
     let scroll = 0;
     let painting: "place" | "clear" | null = null;
-    let hint = "Pick something on the left and click a cell to place it. Drag to place a row. Right-click removes.";
+    let hint = "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
     const offers = offersFor(run);
 
     const top = el("header", { class: "bar" });
@@ -65,6 +75,15 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         ctx.fillStyle = COLOURS.background;
         ctx.fillRect(0, 0, width, height);
         drawLayout(ctx, now, layout, { selectedUnit: selected, markers: markers() });
+
+        // A faint copy of what a click here would place, so its facing shows before it is bought
+        const unit = hover ? layout.units[hover.unit] : undefined;
+        if (hover && unit?.type === "car" && tool !== "remove" && !painting && canBuild(unit.car.kind, hover.x, hover.y)
+            && !(cellAt(unit.car, hover.x, hover.y) === tool && facingAt(unit.car, hover.x, hover.y) === facing)) {
+            ctx.globalAlpha = 0.55;
+            drawFurniture(ctx, now, tool, facing, TRAIN_X + hover.x, unit.offset + hover.y);
+            ctx.globalAlpha = 1;
+        }
 
         ctx.font = "12px monospace";
         ctx.textAlign = "right";
@@ -134,9 +153,18 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             stock.push(note("power " + spec.power + ", " + spec.length + " long, stacks at " + spec.stacking + "x", "dim"));
         }
 
+        const turn = (next: Facing): void => {
+            facing = next;
+            renderLeft();
+            draw();
+        };
         left.replaceChildren(
             heading("Build"),
             el("div", { class: "stack" }, tools),
+            el("div", { class: "line" }, [
+                el("span", { class: "key", text: "facing: " }),
+                ...FACINGS.map(way => button(ARROW[way], () => turn(way), { active: facing === way, title: "Faces " + way + ". R turns a quarter." })),
+            ]),
             note(tool === "remove" ? "Sells furniture back at full price." : FURNITURE[tool].note),
             heading("Rolling stock"),
             el("div", { class: "stack" }, stock),
@@ -287,7 +315,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         if (!unit) return "";
         if (unit.type === "loco") return LOCOS[unit.kind].name + ". " + LOCOS[unit.kind].note;
         const item = cellAt(unit.car, picked.x, picked.y);
-        if (item) return FURNITURE[item].name + ". " + FURNITURE[item].note;
+        if (item) return FURNITURE[item].name + (FURNITURE[item].sit ? ", facing " + facingAt(unit.car, picked.x, picked.y) : "") + ". " + FURNITURE[item].note;
         if (isDoor(unit.car.kind, picked.x, picked.y)) return "Door. Opens when the platform is on this side and reaches this far.";
         if (!canBuild(unit.car.kind, picked.x, picked.y)) return "Gangway to the next car. Kept clear.";
         return "Empty floor.";
@@ -301,7 +329,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             return;
         }
         if (tool === "remove") return;
-        if (placeFurniture(run, unit.index, picked.x, picked.y, tool)) refresh();
+        if (placeFurniture(run, unit.index, picked.x, picked.y, tool, facing)) refresh();
         else if (canBuild(unit.car.kind, picked.x, picked.y) && cellAt(unit.car, picked.x, picked.y) !== tool && run.money < FURNITURE[tool].price) {
             hint = "Not enough money for a " + FURNITURE[tool].name.toLowerCase() + ".";
             status.replaceChildren(el("span", { class: "bad", text: hint }));
@@ -320,15 +348,33 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     const onMove = (event: MouseEvent): void => {
         const picked = under(event);
-        if (!picked) return;
+        const moved = picked?.unit !== hover?.unit || picked?.x !== hover?.x || picked?.y !== hover?.y;
+        hover = picked;
+        if (!picked) {
+            if (moved) draw();
+            return;
+        }
         if (painting) apply(picked, painting);
         else {
             hint = describe(picked);
             status.replaceChildren(el("span", { text: hint }));
         }
+        if (moved) draw();
+    };
+    const onLeave = (): void => {
+        hover = null;
+        draw();
     };
     const onUp = (): void => {
         painting = null;
+        draw();
+    };
+    /** Turns what the cursor is on and takes up its facing, or with nothing under it turns what will be placed next. */
+    const onTurn = (by: number): void => {
+        const unit = hover ? layout.units[hover.unit] : undefined;
+        const now = hover && unit?.type === "car" ? turnFurniture(run, unit.index, hover.x, hover.y, by) : null;
+        facing = now ?? turned(facing, by);
+        refresh();
     };
     const onWheel = (event: WheelEvent): void => {
         event.preventDefault();
@@ -337,6 +383,10 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     const onMenu = (event: Event): void => event.preventDefault();
     const onKey = (event: KeyboardEvent): void => {
+        if (event.key === "r" || event.key === "R") {
+            onTurn(event.shiftKey ? -1 : 1);
+            return;
+        }
         const kind = FURNITURE_KINDS[Number(event.key) - 1];
         if (kind) tool = kind;
         else if (event.key === "x" || event.key === "0") tool = "remove";
@@ -346,6 +396,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
 
     canvas.addEventListener("mousedown", onDown);
     canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("mouseleave", onLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", onMenu);
     window.addEventListener("mouseup", onUp);
