@@ -31,8 +31,8 @@ export const MAX_POPULARITY = 1;
 const POPULARITY_PULL = 0.35;
 /** What popularity loses on a day nobody travelled. */
 const POPULARITY_DECAY = 0.03;
-/** What being left on the platform counts as, as a trip rating. */
-export const LEFT_BEHIND_RATING = 0.2;
+/** What being left on the platform counts as, as a trip rating: the worst there is, whether there was no room or the doors closed. */
+export const LEFT_BEHIND_RATING = 0;
 
 /** How many times bigger the crowds are after this many months than when the run began. */
 export const crowdGrowth = (month: number): number => (1 + CROWD_GROWTH) ** month;

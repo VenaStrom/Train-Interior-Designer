@@ -112,6 +112,30 @@ describe("a full day", () => {
     });
 });
 
+describe("people who do not get on", () => {
+    const line = lineOf(station("A", 30, 40), station("B", 30, 0));
+
+    it("give the worst rating there is when there was no room for them", () => {
+        const { tally } = play(startDay({ locos: ["basic"], cars: [makeCar(1, "basic")] }, line, 1)).summary;
+        expect(tally.leftBehind).toBeGreaterThan(0);
+        expect([tally.ratingSum, tally.ratingCount]).toEqual([0, tally.leftBehind]);
+    });
+
+    it("give it too when the doors closed on them", () => {
+        const day = startDay(starterTrain(), line, 1);
+        day.depart();
+        expect(day.tally.leftBehind).toBeGreaterThan(0);
+        expect([day.tally.ratingSum, day.tally.ratingCount]).toEqual([0, day.tally.leftBehind]);
+    });
+
+    it("say nothing when it was the price that kept them at home", () => {
+        const day = new Day({ train: starterTrain(), price: 1000, popularity: 0.5, route: line, event: null, rng: makeRng(1) });
+        const { tally } = play(day).summary;
+        expect(tally.pricedOut).toBeGreaterThan(0);
+        expect(tally.ratingCount).toBe(0);
+    });
+});
+
 describe("waiting marks", () => {
     it("are on the platform of a station that has them and change how its stop goes", () => {
         const playWith = (waitingMarks: boolean): { marks: number[]; ticks: number[] } => {
