@@ -24,7 +24,7 @@ lighting, the ticket price, popularity, lateness and fines, short platforms and 
 daily events, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
 challenges, and the other cars and locomotives.
 
-Everything is drawn as lettered tiles. [ART.md](ART.md) lists the pictures that would replace them and how to drop them in.
+The art is placeholder: 16-pixel tiles with letters on them, one PNG per picture in `assets/art/`. [ART.md](ART.md) lists them; paint over a file and reload.
 `?demo=workshop`, `?demo=station&skip=200` and `?demo=summary` open a screen directly with a throwaway run.
 
 ## The design
