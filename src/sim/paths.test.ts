@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import type { Car } from "../train";
+import { TRAIN_WIDTH, makeCar, starterTrain } from "../train";
+import { SEAT_COST, TRAIN_X, buildLayout, cellOf } from "./layout";
+import { UNREACHABLE, distanceField } from "./paths";
+
+/** Row the only car starts at, behind one basic locomotive. */
+const FIRST = 9;
+const at = (x: number, y: number): number => cellOf(TRAIN_X + x, FIRST + y);
+
+/** A car whose row 5 is filled right across. */
+const carWithRow = (kind: "seat" | "table"): Car => {
+    const car = makeCar(1, "basic");
+    for (let x = 0; x < TRAIN_WIDTH; x++) car.cells[5 * TRAIN_WIDTH + x] = kind;
+    return car;
+};
+
+describe("distanceField", () => {
+    it("grows by one for each step over open floor", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [makeCar(1, "basic")] }, null);
+        const field = distanceField(layout, [at(2, 5)]);
+        expect(field[at(2, 5)]).toBe(0);
+        expect(field[at(2, 6)]).toBe(1);
+        expect(field[at(4, 8)]).toBe(5);
+    });
+
+    it("charges more for going through a seat", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("seat")] }, null);
+        const field = distanceField(layout, [at(2, 3)]);
+        expect(field[at(2, 4)]).toBe(1);
+        // Entering the seat's row is dear for whoever comes from behind it
+        expect(field[at(2, 5)]).toBe(2);
+        expect(field[at(2, 6)]).toBe(2 + SEAT_COST);
+    });
+
+    it("goes round a seat when the way round is cheaper", () => {
+        const car = makeCar(1, "basic");
+        car.cells[5 * TRAIN_WIDTH + 2] = "seat";
+        const field = distanceField(buildLayout({ locos: ["basic"], cars: [car] }, null), [at(2, 4)]);
+        expect(field[at(2, 6)]).toBe(4);
+    });
+
+    it("changes along every step by exactly what the step costs, or less", () => {
+        const layout = buildLayout(starterTrain(), { side: "left", length: 30 });
+        const field = distanceField(layout, layout.exits);
+        layout.adjacent.forEach((others, cell) => {
+            if (others.length === 0 || field[cell] === 0) return;
+            const best = Math.min(...others.map(other => (field[other] ?? UNREACHABLE) + (layout.enterCost[other] ?? 0)));
+            expect(field[cell]).toBe(best);
+        });
+    });
+
+    it("measures to the nearest of several targets", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [makeCar(1, "basic")] }, null);
+        const field = distanceField(layout, [at(2, 1), at(2, 10)]);
+        expect(field[at(2, 3)]).toBe(2);
+        expect(field[at(2, 8)]).toBe(2);
+    });
+
+    it("holds UNREACHABLE behind a wall, inside furniture and outside the train", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("table")] }, null);
+        const field = distanceField(layout, [at(2, 3)]);
+        expect(field[at(2, 4)]).toBe(1);
+        expect(field[at(2, 5)]).toBe(UNREACHABLE);
+        expect(field[at(2, 6)]).toBe(UNREACHABLE);
+        expect(field[cellOf(0, 0)]).toBe(UNREACHABLE);
+        expect(field[cellOf(TRAIN_X, 0)]).toBe(UNREACHABLE);
+    });
+
+    it("reaches nothing without a target anyone can stand on", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWithRow("table")] }, null);
+        expect(distanceField(layout, []).every(distance => distance === UNREACHABLE)).toBe(true);
+        expect(distanceField(layout, [at(2, 5)]).every(distance => distance === UNREACHABLE)).toBe(true);
+    });
+});

@@ -1,0 +1,287 @@
+import { describe, expect, it } from "vitest";
+import type { CarKind, FurnitureKind } from "../catalogue";
+import { CARS, FURNITURE } from "../catalogue";
+import { makeRng, randInt } from "../rng";
+import type { Car, Train } from "../train";
+import { CENTRE, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
+import type { Layout, Platform } from "./layout";
+import { buildLayout } from "./layout";
+import type { Passenger } from "./station-sim";
+import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, makePassenger } from "./station-sim";
+
+/** Five minutes at the platform. Anything still moving then is never going to finish. */
+const TICK_CAP = 300 * TICKS_PER_SECOND;
+const LONG: Platform = { side: "left", length: 60 };
+
+/** A car with its aisle clear and every other cell it can have filled with the same thing. */
+const fullCar = (id: number, kind: CarKind, item: FurnitureKind = "seat"): Car => {
+    const car = makeCar(id, kind);
+    for (let y = 0; y < CARS[kind].length; y++) {
+        if (CARS[kind].doorRows.includes(y)) continue;
+        for (let x = 0; x < TRAIN_WIDTH; x++) {
+            if (x !== CENTRE && canBuild(kind, x, y)) car.cells[y * TRAIN_WIDTH + x] = item;
+        }
+    }
+    return car;
+};
+
+/** A car with poles down both sides of the aisle, so people stand where others have to walk. */
+const poleCar = (id: number): Car => {
+    const car = fullCar(id, "basic");
+    for (const y of [1, 4, 7, 10]) {
+        car.cells[y * TRAIN_WIDTH + 1] = "pole";
+        car.cells[y * TRAIN_WIDTH + 3] = "pole";
+    }
+    return car;
+};
+
+const crowdOf = (size: number, seed = 1, firstId = 1000): Passenger[] => {
+    const rng = makeRng(seed);
+    return Array.from({ length: size }, (_, i) => makePassenger(firstId + i, 2, 10, randInt(rng, BASE_STEP_TICKS - 1, BASE_STEP_TICKS + 1)));
+};
+
+/** Passengers already in the first places of the train that pass the filter, wanting off after `stopsLeft` stops. */
+const riders = (layout: Layout, count: number, stopsLeft: number, inPlace: (carIndex: number) => boolean = () => true): Passenger[] => {
+    const people: Passenger[] = [];
+    layout.spots.forEach((spot, index) => {
+        if (people.length === count || !inPlace(spot.carIndex)) return;
+        const passenger = makePassenger(index + 1, 1, 10, BASE_STEP_TICKS);
+        passenger.spot = index;
+        passenger.stopsLeft = stopsLeft;
+        people.push(passenger);
+    });
+    return people;
+};
+
+/** Everything wrong with where people are. A plain list, because an `expect` per person per tick takes half a minute. */
+const faultsIn = (sim: StationSim): string[] => {
+    const faults: string[] = [];
+    const taken = new Set<number>();
+    const owned = new Set<number>();
+    for (const passenger of sim.passengers) {
+        if (passenger.state === "gone") continue;
+        const fault = (what: string): number => faults.push(`tick ${sim.tick}: passenger ${passenger.id} ${what}`);
+        if (taken.has(passenger.cell)) fault("shares a cell");
+        taken.add(passenger.cell);
+
+        const tile = sim.layout.tiles[passenger.cell];
+        const item = sim.layout.furniture[passenger.cell];
+        if (tile === undefined || tile === "void" || tile === "loco") fault("is outside");
+        if (item && FURNITURE[item].blocks) fault("is inside furniture");
+        if (passenger.aboard !== (tile !== "platform")) fault("is on the wrong side of the door");
+
+        if (passenger.spot === -1) continue;
+        if (owned.has(passenger.spot)) fault("shares a place");
+        owned.add(passenger.spot);
+    }
+    return faults;
+};
+
+const runToRest = (sim: StationSim, check = false): void => {
+    const faults: string[] = check ? faultsIn(sim) : [];
+    while (!sim.settledDown && sim.tick < TICK_CAP && faults.length === 0) {
+        sim.step();
+        if (check) faults.push(...faultsIn(sim));
+    }
+    expect(faults).toEqual([]);
+    expect(sim.settledDown, "settled down within the cap").toBe(true);
+};
+
+describe("boarding", () => {
+    it("seats a whole crowd, each in their own place, in a sensible time", () => {
+        const sim = new StationSim(buildLayout(starterTrain(), LONG), [], crowdOf(14), makeRng(1));
+        expect(sim.settledDown).toBe(false);
+        runToRest(sim);
+        expect(sim.tick).toBeLessThan(60 * TICKS_PER_SECOND);
+        expect(sim.boarded).toHaveLength(14);
+        expect(sim.passengers.every(p => p.state === "settled" && p.aboard)).toBe(true);
+        expect(new Set(sim.passengers.map(p => p.spot)).size).toBe(14);
+        for (const passenger of sim.passengers) expect(sim.layout.spots[passenger.spot]?.cell).toBe(passenger.cell);
+
+        const departure = sim.depart();
+        expect(departure.aboard).toHaveLength(14);
+        expect(departure.leftBehind).toEqual([]);
+        expect(departure.carriedPast).toEqual([]);
+        expect(departure.stuck).toEqual([]);
+    });
+
+    it("leaves behind whoever there is no place for", () => {
+        const sim = new StationSim(buildLayout(starterTrain(), LONG), [], crowdOf(30), makeRng(2));
+        runToRest(sim);
+        const departure = sim.depart();
+        expect(departure.aboard).toHaveLength(16);
+        expect(departure.leftBehind).toHaveLength(14);
+        const everyone = [...departure.aboard, ...departure.leftBehind].map(p => p.id);
+        expect(new Set(everyone).size).toBe(30);
+    });
+
+    it("leaves the whole crowd behind when the doors close at once", () => {
+        const sim = new StationSim(buildLayout(starterTrain(), { side: "left", length: 21 }), [], crowdOf(60), makeRng(2));
+        const departure = sim.depart();
+        expect(departure.aboard).toEqual([]);
+        expect(new Set(departure.leftBehind.map(p => p.id)).size).toBe(60);
+    });
+
+    it("leaves everyone behind when no door reaches the platform", () => {
+        const sim = new StationSim(buildLayout(starterTrain(), { side: "left", length: 9 }), [], crowdOf(8), makeRng(3));
+        runToRest(sim);
+        expect(sim.boarded).toEqual([]);
+        expect(sim.depart().leftBehind).toHaveLength(8);
+    });
+
+    it("prefers a comfortable place to one a little nearer", () => {
+        const car = makeCar(1, "basic");
+        car.cells[2 * TRAIN_WIDTH + 2] = "seat";
+        car.cells[5 * TRAIN_WIDTH + 2] = "comfy";
+        const sim = new StationSim(buildLayout({ locos: ["basic"], cars: [car] }, { side: "left", length: 12 }), [], crowdOf(1), makeRng(1));
+        runToRest(sim);
+        expect(sim.layout.spots[sim.passengers[0]?.spot ?? -1]?.furniture).toBe("comfy");
+    });
+
+    it("lets a passenger past someone sitting in the way, who then sits down again", () => {
+        const layout = buildLayout(starterTrain(), LONG);
+        // Every seat is taken but one by the window, with neighbours all round it
+        const sitting = riders(layout, 16, 1).filter(p => p.spot !== 4);
+        const sim = new StationSim(layout, sitting, crowdOf(1), makeRng(4));
+        const spots = new Map(sitting.map(p => [p.id, p.spot]));
+        runToRest(sim, true);
+        expect(sim.depart().aboard).toHaveLength(16);
+        for (const passenger of sitting) {
+            expect(passenger.spot).toBe(spots.get(passenger.id));
+            expect(passenger.cell).toBe(layout.spots[passenger.spot]?.cell);
+        }
+    });
+});
+
+describe("alighting", () => {
+    it("walks everyone at their stop out of the station and keeps the rest", () => {
+        const layout = buildLayout(starterTrain(), LONG);
+        const people = riders(layout, 16, 0);
+        for (const passenger of people.slice(0, 6)) passenger.stopsLeft = 1;
+        const sim = new StationSim(layout, people, [], makeRng(1));
+        runToRest(sim, true);
+        // Settling down only waits for them to be off the train
+        for (let i = 0; i < 200; i++) sim.step();
+        expect(people.slice(6).every(p => p.state === "gone")).toBe(true);
+        expect(sim.alighted).toHaveLength(10);
+        expect(sim.depart().aboard.map(p => p.id).sort((a, b) => a - b)).toEqual(people.slice(0, 6).map(p => p.id));
+    });
+
+    it("carries past those still getting off when the doors close, except at the end of the line", () => {
+        const departAfter = (ticks: number, terminus: boolean): { sim: StationSim; carried: number } => {
+            const layout = buildLayout(starterTrain(), LONG);
+            const sim = new StationSim(layout, riders(layout, 16, 0), [], makeRng(1));
+            for (let i = 0; i < ticks; i++) sim.step();
+            const departure = sim.depart(terminus);
+            expect(departure.aboard).toEqual([]);
+            return { sim, carried: departure.carriedPast.length };
+        };
+        const midway = departAfter(40, false);
+        expect(midway.carried).toBeGreaterThan(0);
+        expect(midway.sim.alighted.length).toBeGreaterThan(0);
+        expect(midway.carried + midway.sim.alighted.length).toBe(16);
+
+        const terminus = departAfter(40, true);
+        expect(terminus.carried).toBe(0);
+        expect(new Set(terminus.sim.alighted.map(p => p.id)).size).toBe(16);
+    });
+
+    it("reports a passenger as stuck when the only door is past the platform", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "cargo")] }, { side: "left", length: 15 });
+        const [passenger] = riders(layout, 1, 0);
+        if (!passenger) throw new Error("The cargo car has no places");
+        const sim = new StationSim(layout, [passenger], [], makeRng(1));
+        expect(sim.settledDown).toBe(true);
+        for (let i = 0; i < 50; i++) sim.step();
+        expect(passenger.stuck).toBe(true);
+        expect(sim.counts.stuck).toBe(1);
+        const departure = sim.depart();
+        expect(departure.stuck).toEqual([passenger]);
+        expect(departure.aboard).toEqual([passenger]);
+        expect(departure.carriedPast).toEqual([]);
+    });
+
+    it("lets people in a car past the platform out through the car in front", () => {
+        const train: Train = { locos: ["basic"], cars: [fullCar(1, "basic"), fullCar(2, "basic")] };
+        const layout = buildLayout(train, { side: "right", length: 21 });
+        const people = riders(layout, 12, 0, carIndex => carIndex === 1);
+        expect(people).toHaveLength(12);
+        const sim = new StationSim(layout, people, [], makeRng(1));
+        runToRest(sim, true);
+        expect(sim.alighted).toHaveLength(12);
+        expect(sim.depart().stuck).toEqual([]);
+    });
+
+    it("gets sleepers out of their bunks more slowly than people out of seats", () => {
+        const ticksFor = (item: FurnitureKind): number => {
+            const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic", item)] }, LONG);
+            const people = riders(layout, 12, 0);
+            for (const passenger of people) passenger.drowsy = FURNITURE[item].drowsy;
+            const sim = new StationSim(layout, people, [], makeRng(1));
+            runToRest(sim);
+            return sim.tick;
+        };
+        expect(ticksFor("bunk")).toBeGreaterThan(ticksFor("seat"));
+    });
+});
+
+describe("a busy station", () => {
+    const TRAINS: [name: string, train: Train][] = [
+        ["the starter train", starterTrain()],
+        ["two full cars", { locos: ["basic"], cars: [fullCar(1, "basic"), fullCar(2, "subway")] }],
+        ["cars full of poles", { locos: ["basic"], cars: [poleCar(1), poleCar(2)] }],
+        ["a mixed train", { locos: ["basic", "cargo"], cars: [fullCar(1, "subway", "bunk"), fullCar(2, "cargo")] }],
+    ];
+
+    it.each(TRAINS)("never puts two people in one cell or anyone inside a wall on %s", (_name, train) => {
+        for (const seed of [1, 2, 3]) {
+            // The short platform forces everyone through the first car
+            for (const length of [21, 60]) {
+                const layout = buildLayout(train, { side: seed % 2 === 0 ? "left" : "right", length });
+                const aboard = riders(layout, Math.floor(layout.spots.length * 0.8), 0);
+                aboard.forEach((passenger, i) => {
+                    passenger.stopsLeft = i % 3 === 0 ? 1 : 0;
+                });
+                const sim = new StationSim(layout, aboard, crowdOf(60, seed), makeRng(seed));
+                runToRest(sim, true);
+                expect(new Set(sim.boarded).size).toBe(sim.boarded.length);
+                expect(new Set(sim.alighted).size).toBe(sim.alighted.length);
+                const { aboard: left, leftBehind } = sim.depart();
+                expect(left.length + leftBehind.length + sim.alighted.length).toBe(aboard.length + 60);
+            }
+        }
+    }, 60_000);
+
+    it("works through a head-on meeting in a one-wide aisle behind a single door", () => {
+        for (let seed = 1; seed <= 12; seed++) {
+            // Twelve rows of platform reach the front door of the car and not the back one
+            const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic")] }, { side: "left", length: 12 });
+            expect(layout.openDoors).toHaveLength(1);
+            const aboard = riders(layout, layout.spots.length, 0);
+            const sim = new StationSim(layout, aboard, crowdOf(aboard.length, seed), makeRng(seed));
+            runToRest(sim, true);
+            expect(sim.alighted).toHaveLength(aboard.length);
+            expect(sim.boarded).toHaveLength(aboard.length);
+        }
+    }, 60_000);
+
+    it("takes the same number of ticks from the same seed", () => {
+        const ticks = (seed: number): number => {
+            const layout = buildLayout(starterTrain(), LONG);
+            const sim = new StationSim(layout, riders(layout, 12, 0), crowdOf(40, 5), makeRng(seed));
+            runToRest(sim);
+            return sim.tick;
+        };
+        expect(ticks(9)).toBe(ticks(9));
+        expect(new Set([1, 2, 3, 4, 5].map(ticks)).size).toBeGreaterThan(1);
+    });
+
+    it("takes longer when the floors are wet", () => {
+        const ticks = (slowdown: number): number => {
+            const sim = new StationSim(buildLayout(starterTrain(), LONG), [], crowdOf(16), makeRng(1), slowdown);
+            runToRest(sim);
+            return sim.tick;
+        };
+        expect(ticks(1.5)).toBeGreaterThan(ticks(1));
+    });
+});

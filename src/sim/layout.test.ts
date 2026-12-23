@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import type { CarKind, FurnitureKind } from "../catalogue";
+import { FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
+import type { Car } from "../train";
+import { CENTRE, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
+import type { Side } from "./layout";
+import {
+    GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
+    buildLayout, cellOf, cellX, cellY, inspectTrain,
+} from "./layout";
+
+type Item = [x: number, y: number, kind: FurnitureKind];
+
+const carWith = (id: number, kind: CarKind, items: Item[] = []): Car => {
+    const car = makeCar(id, kind);
+    for (const [x, y, item] of items) car.cells[y * TRAIN_WIDTH + x] = item;
+    return car;
+};
+
+/** The grid cell of a car cell, given the row the car starts at. */
+const inTrain = (offset: number, x: number, y: number): number => cellOf(TRAIN_X + x, offset + y);
+
+/** Where the first car starts behind one basic locomotive. */
+const FIRST = 9;
+const SECOND = FIRST + 13;
+
+describe("doors", () => {
+    it.each(SIDES.map(side => [side]))("opens doors only on the %s when the platform is there", (side: Side) => {
+        const layout = buildLayout(starterTrain(), { side, length: 40 });
+        const x = side === "left" ? 0 : TRAIN_WIDTH - 1;
+        expect(layout.openDoors).toEqual([inTrain(FIRST, x, 2), inTrain(FIRST, x, 9)]);
+    });
+
+    it("keeps a door shut when it is past the end of the platform", () => {
+        const near = inTrain(FIRST, 0, 2);
+        const far = inTrain(FIRST, 0, 9);
+        // A door in row 18 needs nineteen rows of platform
+        expect(buildLayout(starterTrain(), { side: "left", length: cellY(far) }).openDoors).toEqual([near]);
+        expect(buildLayout(starterTrain(), { side: "left", length: cellY(far) + 1 }).openDoors).toEqual([near, far]);
+        expect(buildLayout(starterTrain(), { side: "left", length: 5 }).openDoors).toEqual([]);
+    });
+
+    it("joins train and platform nowhere but at the open doors", () => {
+        const layout = buildLayout(starterTrain(), { side: "right", length: 30 });
+        const crossings = new Set<number>();
+        layout.adjacent.forEach((others, cell) => {
+            for (const other of others) {
+                if (layout.tiles[cell] !== "platform" && layout.tiles[other] === "platform") crossings.add(cell);
+            }
+        });
+        expect([...crossings]).toEqual(layout.openDoors);
+    });
+
+    it("has no platform, exits or open doors in the workshop", () => {
+        const layout = buildLayout(starterTrain(), null);
+        expect(layout.height).toBe(21);
+        expect(layout.openDoors).toEqual([]);
+        expect(layout.exits).toEqual([]);
+        expect(layout.platformCells).toEqual([]);
+    });
+});
+
+describe("the platform", () => {
+    it("fills its side for its whole length, with the way out on the outer edge", () => {
+        for (const side of SIDES) {
+            const layout = buildLayout(starterTrain(), { side, length: 34 });
+            expect(layout.height).toBe(34);
+            expect(layout.platformCells).toHaveLength(34 * PLATFORM_WIDTH);
+            expect(layout.exits).toHaveLength(34);
+            expect(layout.exits.every(cell => cellX(cell) === (side === "left" ? 0 : GRID_WIDTH - 1))).toBe(true);
+        }
+    });
+
+    it("makes the grid as long as the train when the train is longer", () => {
+        const train = starterTrain();
+        expect(buildLayout(train, { side: "left", length: 10 }).height).toBe(trainLength(train));
+    });
+});
+
+describe("gangways", () => {
+    const gangwaysOf = (...kinds: CarKind[]): number[] => {
+        const layout = buildLayout({ locos: ["basic"], cars: kinds.map((kind, i) => carWith(i, kind)) }, null);
+        return layout.tiles.flatMap((tile, cell) => tile === "gangway" ? [cell] : []);
+    };
+
+    it("joins two cars that both have a way through", () => {
+        expect(gangwaysOf("basic", "subway")).toEqual([cellOf(TRAIN_X + CENTRE, SECOND - 1)]);
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic"), carWith(2, "subway")] }, null);
+        const gangway = inTrain(SECOND, CENTRE, -1);
+        expect([...layout.adjacent[gangway] ?? []].sort((a, b) => a - b)).toEqual([gangway - GRID_WIDTH, gangway + GRID_WIDTH]);
+    });
+
+    it("needs both cars to allow it", () => {
+        expect(gangwaysOf("basic", "cargo")).toEqual([]);
+        expect(gangwaysOf("cargo", "basic")).toEqual([]);
+        expect(gangwaysOf("cargo", "cargo")).toEqual([]);
+    });
+
+    it("never joins a locomotive to a car", () => {
+        expect(gangwaysOf("basic")).toEqual([]);
+        const layout = buildLayout(starterTrain(), null);
+        expect(layout.adjacent[inTrain(FIRST, CENTRE, 0)]).not.toContain(inTrain(FIRST, CENTRE, -1));
+    });
+});
+
+describe("walking", () => {
+    it("takes a cell with blocking furniture out of everyone's reach", () => {
+        for (const kind of ["pole", "table", "plant"] as const) {
+            const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, kind]])] }, null);
+            const cell = inTrain(FIRST, 2, 5);
+            expect(layout.adjacent[cell]).toEqual([]);
+            expect(layout.enterCost[cell]).toBe(0);
+            expect(layout.adjacent.some(others => others.includes(cell))).toBe(false);
+        }
+    });
+
+    it("lets people through a seat at a higher cost", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "seat"]])] }, null);
+        expect(layout.adjacent[inTrain(FIRST, 2, 5)]).toHaveLength(4);
+        expect(layout.enterCost[inTrain(FIRST, 2, 5)]).toBe(SEAT_COST);
+        expect(layout.enterCost[inTrain(FIRST, 2, 6)]).toBe(1);
+    });
+
+    it("makes every step possible in both directions and none into a locomotive or thin air", () => {
+        const train = { locos: ["basic" as const], cars: [carWith(1, "basic", [[1, 4, "table"], [3, 4, "seat"]]), carWith(2, "basic")] };
+        const layout = buildLayout(train, { side: "left", length: 25 });
+        layout.adjacent.forEach((others, cell) => {
+            if (layout.tiles[cell] === "void" || layout.tiles[cell] === "loco") expect(others).toEqual([]);
+            for (const other of others) expect(layout.adjacent[other]).toContain(cell);
+        });
+    });
+});
+
+describe("spots", () => {
+    const layoutOf = (...items: Item[]): ReturnType<typeof buildLayout> =>
+        buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", items)] }, null);
+
+    it("makes a spot of everything people can sit or lie in", () => {
+        const { spots } = layoutOf([0, 4, "seat"], [0, 5, "comfy"], [0, 6, "bunk"]);
+        expect(spots.map(spot => spot.furniture)).toEqual(["seat", "comfy", "bunk"]);
+        for (const spot of spots) {
+            expect(spot.kind).toBe("seat");
+            expect(spot.comfort).toBe(FURNITURE[spot.furniture ?? "pole"].comfort);
+            expect(spot.drowsy).toBe(FURNITURE[spot.furniture ?? "pole"].drowsy);
+        }
+    });
+
+    it("offers standing room only in the empty cells beside a pole", () => {
+        expect(layoutOf().spots).toEqual([]);
+        const { spots } = layoutOf([2, 5, "pole"], [1, 5, "plant"]);
+        expect(spots.map(spot => spot.cell)).toEqual([inTrain(FIRST, 2, 4), inTrain(FIRST, 3, 5), inTrain(FIRST, 2, 6)]);
+        expect(spots.every(spot => spot.kind === "stand" && spot.comfort === STANDING_COMFORT)).toBe(true);
+    });
+
+    it("never lets anyone stand in a doorway or at a gangway end", () => {
+        // Beside the door in row 2, and beside the gangway end in row 0
+        const cells = layoutOf([1, 2, "pole"], [1, 0, "pole"]).spots.map(spot => spot.cell);
+        expect(cells).not.toContain(inTrain(FIRST, 0, 2));
+        expect(cells).not.toContain(inTrain(FIRST, CENTRE, 0));
+        expect(cells).toContain(inTrain(FIRST, 0, 0));
+        expect(cells).toContain(inTrain(FIRST, CENTRE, 2));
+    });
+
+    it("adds the table bonus once to seats beside a table and not to seats further off", () => {
+        const { spots } = layoutOf([1, 5, "table"], [0, 5, "seat"], [0, 6, "seat"], [2, 5, "seat"], [3, 5, "table"]);
+        const comfortAt = (x: number, y: number): number | undefined => spots.find(spot => spot.cell === inTrain(FIRST, x, y))?.comfort;
+        expect(comfortAt(0, 5)).toBeCloseTo(FURNITURE.seat.comfort + TABLE_BONUS);
+        expect(comfortAt(2, 5)).toBeCloseTo(FURNITURE.seat.comfort + TABLE_BONUS);
+        expect(comfortAt(0, 6)).toBeCloseTo(FURNITURE.seat.comfort);
+    });
+
+    it("counts at most four flower pots, and adds lighting and the average locomotive", () => {
+        const car = carWith(1, "basic", [0, 1, 3, 4].map((x): Item => [x, 5, "plant"]));
+        car.cells[6 * TRAIN_WIDTH] = "plant";
+        car.lighting = "warm";
+        const layout = buildLayout({ locos: ["basic", "cargo"], cars: [car] }, null);
+        const locos = (LOCOS.basic.appeal + LOCOS.cargo.appeal) / 2;
+        expect(layout.carComfort[0]).toBeCloseTo(4 * PLANT_BONUS + LIGHTING.warm.comfort + locos);
+        expect(layout.carSpeed[0]).toBe(LIGHTING.warm.speed);
+    });
+});
+
+describe("inspectTrain", () => {
+    it("counts the starter train's sixteen seats, all within reach", () => {
+        expect(inspectTrain(starterTrain())).toEqual([{ seats: 16, standing: 0, cutOff: 0 }]);
+    });
+
+    it("counts a seat walled in by tables as cut off", () => {
+        const car = carWith(1, "basic", [[0, 5, "seat"], [0, 4, "table"], [1, 5, "table"], [0, 6, "table"], [4, 5, "seat"]]);
+        expect(inspectTrain({ locos: ["basic"], cars: [car] })).toEqual([{ seats: 1, standing: 0, cutOff: 1 }]);
+    });
+
+    it("counts standing room apart from seats, car by car", () => {
+        const cars = [carWith(1, "basic", [[2, 5, "pole"]]), carWith(2, "cargo", [[0, 0, "seat"]])];
+        expect(inspectTrain({ locos: ["basic"], cars })).toEqual([
+            { seats: 0, standing: 4, cutOff: 0 },
+            { seats: 1, standing: 0, cutOff: 0 },
+        ]);
+    });
+});
