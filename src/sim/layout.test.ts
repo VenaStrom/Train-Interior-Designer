@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
-import { FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
+import { EDGES, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
 import type { Car, Facing } from "../train";
 import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
@@ -140,9 +140,17 @@ describe("walking", () => {
         }
     });
 
-    it("gives a bunk no back", () => {
-        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "bunk", "left"]])] }, null);
-        expect(layout.adjacent[inTrain(FIRST, 2, 5)]).toHaveLength(4);
+    it("walls off exactly the edges the catalogue lists for a piece, turned with it", () => {
+        const step: Record<Facing, [x: number, y: number]> = { forward: [0, -1], right: [1, 0], backward: [0, 1], left: [-1, 0] };
+        for (const kind of ["seat", "comfy", "bunk"] as const) {
+            for (const facing of FACINGS) {
+                const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, kind, facing]])] }, null);
+                const open = EDGES.filter(edge => !FURNITURE[kind].walls.includes(edge))
+                    .map(edge => step[FACINGS[(FACINGS.indexOf(facing) + EDGES.indexOf(edge)) % 4] ?? "forward"])
+                    .map(([x, y]) => inTrain(FIRST, 2 + x, 5 + y));
+                expect([...layout.adjacent[inTrain(FIRST, 2, 5)] ?? []].sort(), kind + " facing " + facing).toEqual(open.sort());
+            }
+        }
     });
 
     it("makes every step possible in both directions and none into a locomotive or thin air", () => {

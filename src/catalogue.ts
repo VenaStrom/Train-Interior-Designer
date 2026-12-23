@@ -6,6 +6,13 @@
 export const FURNITURE_KINDS = ["seat", "comfy", "bunk", "pole", "table", "plant"] as const;
 export type FurnitureKind = typeof FURNITURE_KINDS[number];
 
+export const EDGES = ["front", "right", "back", "left"] as const;
+/**
+ * An edge of the cell a piece of furniture stands in, named for the piece itself: on its picture, which is drawn
+ * facing the front of the train, they are the top, right, bottom and left. They turn with the piece.
+ */
+export type Edge = typeof EDGES[number];
+
 export type FurnitureSpec = {
     name: string;
     /** The letter drawn on the tile until there is art for it. */
@@ -15,8 +22,11 @@ export type FurnitureSpec = {
     sit: boolean;
     /** Nobody can walk through this cell. */
     blocks: boolean;
-    /** Has a back rest along the edge behind it, which works as a wall: nobody steps across that edge either way. */
-    back: boolean;
+    /**
+     * Its collision map: the edges of its cell that are solid, like the back rest of a seat. Nobody steps across
+     * one in either direction, so the piece can only be got into, or past, over the edges not listed.
+     */
+    walls: readonly Edge[];
     /** Added to the trip rating of whoever travels here. */
     comfort: number;
     /** How many times slower a passenger gets up from here. Bunks send people to sleep. */
@@ -25,12 +35,12 @@ export type FurnitureSpec = {
 };
 
 export const FURNITURE: Record<FurnitureKind, FurnitureSpec> = {
-    seat: { name: "Seat", glyph: "S", price: 40, sit: true, blocks: false, back: true, comfort: 0.1, drowsy: 1, note: "A place to sit. Nobody climbs over its back." },
-    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, back: true, comfort: 0.2, drowsy: 1, note: "Passengers rate the trip higher." },
-    bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, back: false, comfort: 0.3, drowsy: 1.6, note: "Loved, but sleepers are slow to get off." },
-    pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, back: false, comfort: 0, drowsy: 1, note: "Lets passengers stand in the cells next to it." },
-    table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: true, back: false, comfort: 0, drowsy: 1, note: "Seats next to it are more comfortable." },
-    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, back: false, comfort: 0, drowsy: 1, note: "Lifts the whole car a little, up to four pots." },
+    seat: { name: "Seat", glyph: "S", price: 40, sit: true, blocks: false, walls: ["back"], comfort: 0.1, drowsy: 1, note: "A place to sit. Nobody climbs over its back." },
+    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, walls: ["back"], comfort: 0.2, drowsy: 1, note: "Passengers rate the trip higher." },
+    bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, walls: ["left"], comfort: 0.3, drowsy: 1.6, note: "Loved, but sleepers are slow to get off. Closed along the side away from its ladder." },
+    pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, walls: [], comfort: 0, drowsy: 1, note: "Lets passengers stand in the cells next to it." },
+    table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: true, walls: [], comfort: 0, drowsy: 1, note: "Seats next to it are more comfortable." },
+    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, walls: [], comfort: 0, drowsy: 1, note: "Lifts the whole car a little, up to four pots." },
 };
 
 /** Standing is allowed only in a cell next to a pole, and nobody enjoys it. */

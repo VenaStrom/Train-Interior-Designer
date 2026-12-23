@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import type { Edge } from "../src/catalogue";
 import { CAR_KINDS, FURNITURE, FURNITURE_KINDS, LOCOS, LOCO_KINDS } from "../src/catalogue";
 import { COLOURS, FLOOR_TINT } from "../src/colours";
 import { TRAIN_WIDTH } from "../src/train";
@@ -160,13 +161,19 @@ const gangwayTile = (): Picture => {
 
 /**
  * Furniture sits on the floor, so one pixel of floor shows around it. It is drawn facing the front of the train,
- * which puts a back rest along the bottom edge. The game turns the picture to the way each piece faces.
+ * which puts a back rest along the bottom edge, and each solid edge gets a dark bar. The game turns the picture
+ * to the way each piece faces.
  */
-const furnitureTile = (colour: Colour, glyph: string, back: boolean): Picture => {
+const furnitureTile = (colour: Colour, glyph: string, walls: readonly Edge[]): Picture => {
     const tile = picture(CELL, CELL);
-    rect(tile, UNIT, UNIT, CELL - 2 * UNIT, CELL - 2 * UNIT, colour);
-    if (back) rect(tile, UNIT, CELL - 4 * UNIT, CELL - 2 * UNIT, 3 * UNIT, shade(colour, 0.5));
-    write(tile, glyph, CELL / 2, CELL / 2 - (back ? UNIT : 0), UNIT, TEXT);
+    const inner = CELL - 2 * UNIT;
+    const dark = shade(colour, 0.5);
+    rect(tile, UNIT, UNIT, inner, inner, colour);
+    if (walls.includes("front")) rect(tile, UNIT, UNIT, inner, 2 * UNIT, dark);
+    if (walls.includes("back")) rect(tile, UNIT, CELL - 3 * UNIT, inner, 2 * UNIT, dark);
+    if (walls.includes("left")) rect(tile, UNIT, UNIT, 2 * UNIT, inner, dark);
+    if (walls.includes("right")) rect(tile, CELL - 3 * UNIT, UNIT, 2 * UNIT, inner, dark);
+    write(tile, glyph, CELL / 2, CELL / 2, UNIT, TEXT);
     return tile;
 };
 
@@ -197,7 +204,7 @@ const slots: [name: string, art: Picture][] = [
     ["gangway", gangwayTile()],
     ["platform", floorTile(hex(COLOURS.platform))],
     ["platform-edge", floorTile(hex(COLOURS.platformEdge))],
-    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].back)]),
+    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
     ["passenger", passenger()],
 ];

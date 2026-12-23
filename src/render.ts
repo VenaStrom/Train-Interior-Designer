@@ -6,7 +6,7 @@ import { GRID_WIDTH, TRAIN_X, cellX, cellY } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
 import type { Facing, Unit } from "./train";
-import { BEHIND, FACINGS, TRAIN_WIDTH } from "./train";
+import { FACINGS, TRAIN_WIDTH, wallsOf } from "./train";
 
 /** Pixels to a cell in the art. Cells are drawn at whole multiples of it so pixel art stays crisp. */
 export const ART_CELL = 16;
@@ -141,16 +141,17 @@ const drawTile = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX: 
 export const drawFurniture = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number): void => {
     const hadArt = spriteFor(kind) !== undefined;
     drawTile(ctx, view, kind, gridX, gridY, COLOURS[kind], FURNITURE[kind].glyph, FACINGS.indexOf(facing));
-    if (hadArt || !FURNITURE[kind].back) return;
+    if (hadArt) return;
 
-    // Without art, a dark bar along the edge the back rest is on
-    const [behindX, behindY] = BEHIND[facing];
-    const [stepX, stepY] = view.sideways ? [behindY, -behindX] : [behindX, behindY];
+    // Without art, a dark bar along each solid edge
     const [left, top, width, height] = boundsOf(view, gridX, gridY, 1, 1);
     const bar = Math.max(2, Math.round(view.cell * 0.2));
     ctx.fillStyle = COLOURS.body;
-    if (stepX !== 0) ctx.fillRect(stepX > 0 ? left + width - bar : left, top, bar, height);
-    else ctx.fillRect(left, stepY > 0 ? top + height - bar : top, width, bar);
+    for (const [wallX, wallY] of wallsOf(kind, facing)) {
+        const [stepX, stepY] = view.sideways ? [wallY, -wallX] : [wallX, wallY];
+        if (stepX !== 0) ctx.fillRect(stepX > 0 ? left + width - bar : left, top, bar, height);
+        else ctx.fillRect(left, stepY > 0 ? top + height - bar : top, width, bar);
+    }
 };
 
 const tileLook = (layout: Layout, cell: number, tile: TileKind, open: boolean): [id: string, colour: string, glyph: string] => {

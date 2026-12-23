@@ -1,5 +1,5 @@
 import type { CarKind, FurnitureKind, LightingKind, LocoKind } from "./catalogue";
-import { CARS, FURNITURE, LOCOS, RESALE } from "./catalogue";
+import { CARS, EDGES, FURNITURE, LOCOS, RESALE } from "./catalogue";
 import { clamp } from "./rng";
 
 /** Every car is this many cells across. Space comes from length, which the platforms then limit. */
@@ -17,13 +17,17 @@ export type Facing = typeof FACINGS[number];
 export const turned = (facing: Facing, by = 1): Facing =>
     FACINGS[((FACINGS.indexOf(facing) + by) % FACINGS.length + FACINGS.length) % FACINGS.length] ?? facing;
 
-/** The step from a cell to the one behind whatever faces this way in it, in columns and rows. */
-export const BEHIND: Record<Facing, readonly [x: number, y: number]> = {
-    forward: [0, 1],
-    right: [-1, 0],
-    backward: [0, -1],
-    left: [1, 0],
+/** One cell that way, in columns and rows. */
+export const STEP: Record<Facing, readonly [x: number, y: number]> = {
+    forward: [0, -1],
+    right: [1, 0],
+    backward: [0, 1],
+    left: [-1, 0],
 };
+
+/** The steps out of its cell that a piece of furniture facing this way walls off. */
+export const wallsOf = (kind: FurnitureKind, facing: Facing): (readonly [x: number, y: number])[] =>
+    FURNITURE[kind].walls.map(edge => STEP[turned(facing, EDGES.indexOf(edge))]);
 
 export type Car = {
     id: number;

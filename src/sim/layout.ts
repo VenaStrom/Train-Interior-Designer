@@ -1,7 +1,7 @@
 import type { FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
 import type { Facing, Train, Unit } from "../train";
-import { BEHIND, CENTRE, TRAIN_WIDTH, cellAt, facingAt, isDoor, isGangwayEnd, trainLength, unitsOf } from "../train";
+import { CENTRE, TRAIN_WIDTH, cellAt, facingAt, isDoor, isGangwayEnd, trainLength, unitsOf, wallsOf } from "../train";
 
 /** Cells of platform beside the train. The outermost column is the way out of the station. */
 export const PLATFORM_WIDTH = 3;
@@ -46,7 +46,7 @@ export type Layout = {
     facing: Facing[];
     /** Index of the car each cell belongs to, or -1. */
     carOf: Int16Array;
-    /** The cells a passenger can step to from each cell. The back of a seat is a wall, so it takes a step away on both sides of it. */
+    /** The cells a passenger can step to from each cell. A solid edge of a piece of furniture, like the back of a seat, takes the step across it away on both sides. */
     adjacent: number[][];
     enterCost: Uint8Array;
     spots: Spot[];
@@ -123,12 +123,12 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
         }
     }
 
-    // The cell behind each seat with a back, which cannot be stepped to from it or from there into it
-    const behind = new Int32Array(size).fill(-1);
+    // Every pair of cells with a solid edge of some furniture between them. No step crosses one, either way
+    const wallKey = (from: number, to: number): number => Math.min(from, to) * size + Math.max(from, to);
+    const walls = new Set<number>();
     furniture.forEach((item, cell) => {
-        if (!item || !FURNITURE[item].back) return;
-        const [x, y] = BEHIND[facing[cell] ?? "forward"];
-        behind[cell] = cell + y * GRID_WIDTH + x;
+        if (!item) return;
+        for (const [x, y] of wallsOf(item, facing[cell] ?? "forward")) walls.add(wallKey(cell, cell + y * GRID_WIDTH + x));
     });
 
     const enterCost = new Uint8Array(size);
@@ -150,7 +150,7 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
             if (other < 0 || other >= size) continue;
             const otherTile = tiles[other];
             if (!isWalkable(otherTile, furniture[other])) continue;
-            if (behind[cell] === other || behind[other] === cell) continue;
+            if (walls.has(wallKey(cell, other))) continue;
             // The only way between train and platform is a door
             if ((tile === "platform") !== (otherTile === "platform")) {
                 const trainSide = tile === "platform" ? otherTile : tile;
