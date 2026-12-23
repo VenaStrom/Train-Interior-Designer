@@ -1,8 +1,9 @@
 import type { FurnitureKind } from "../catalogue";
-import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS, PLANT_LIMIT, PLANT_RADIUS } from "../catalogue";
+import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "../catalogue";
 import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
+import { helpedBy, reachOf, walledAround } from "../hints";
 import type { View } from "../render";
 import { ART_CELL, drawBoost, drawFurniture, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
@@ -14,7 +15,7 @@ import {
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import type { Facing } from "../train";
 import {
-    FACINGS, STEP, TRAIN_WIDTH, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, potsNear, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
@@ -96,47 +97,18 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 ctx.globalAlpha = 1;
             }
 
-            const pointed = ghost && tool !== "remove" ? tool : cellAt(unit.car, hover.x, hover.y);
-            const helps = pointed ? FURNITURE[pointed].helps : null;
-
-            // A flower pot does good to every seat within its reach, unless that seat already has all the pots that count
-            if (helps === "around") {
-                const here = hover.y * TRAIN_WIDTH + hover.x;
-                const left = Math.max(0, hover.x - PLANT_RADIUS);
-                const right = Math.min(TRAIN_WIDTH - 1, hover.x + PLANT_RADIUS);
-                const front = Math.max(0, hover.y - PLANT_RADIUS);
-                const back = Math.min(unit.length - 1, hover.y + PLANT_RADIUS);
-                drawReach(ctx, now, TRAIN_X + left, unit.offset + front, right - left + 1, back - front + 1);
-                for (let y = front; y <= back; y++) {
-                    for (let x = left; x <= right; x++) {
-                        const item = cellAt(unit.car, x, y);
-                        if (!item || !FURNITURE[item].sit) continue;
-                        drawBoost(ctx, now, TRAIN_X + x, unit.offset + y, potsNear(unit.car, x, y, here) < PLANT_LIMIT ? 1 : WOULD_HELP);
-                    }
-                }
-            }
-
-            // What it does for the four cells beside it: a table for seats, a pole for empty floor
-            for (const way of helps === "seats" || helps === "standing" ? FACINGS : []) {
-                const x = hover.x + STEP[way][0];
-                const y = hover.y + STEP[way][1];
-                if (!inCar(unit.car.kind, x, y)) continue;
-                const beside = cellAt(unit.car, x, y);
-                const empty = !beside && canBuild(unit.car.kind, x, y);
-                const helped = helps === "seats" ? beside !== null && FURNITURE[beside].sit : empty;
-                if (helped || (helps === "seats" && empty)) drawBoost(ctx, now, TRAIN_X + x, unit.offset + y, helped ? 1 : WOULD_HELP);
+            // What the piece under the cursor does good to, and for a flower pot how far it reaches
+            const placing = ghost && tool !== "remove" ? { kind: tool, facing } : null;
+            const pointed = placing?.kind ?? cellAt(unit.car, hover.x, hover.y);
+            const reach = pointed ? reachOf(unit.car, hover.x, hover.y, pointed) : null;
+            if (reach) drawReach(ctx, now, TRAIN_X + reach.x, unit.offset + reach.y, reach.across, reach.along);
+            for (const cell of pointed ? helpedBy(unit.car, hover.x, hover.y, pointed) : []) {
+                drawBoost(ctx, now, TRAIN_X + cell.x, unit.offset + cell.y, cell.now ? 1 : WOULD_HELP);
             }
 
             // The edges nobody can step across: bright on the piece under the cursor, fainter on the eight around it
-            for (let y = hover.y - 1; y <= hover.y + 1; y++) {
-                for (let x = hover.x - 1; x <= hover.x + 1; x++) {
-                    if (!inCar(unit.car.kind, x, y)) continue;
-                    const here = x === hover.x && y === hover.y;
-                    const item = here && ghost && tool !== "remove" ? tool : cellAt(unit.car, x, y);
-                    if (!item) continue;
-                    const way = here && ghost ? facing : facingAt(unit.car, x, y);
-                    drawWalls(ctx, now, item, way, TRAIN_X + x, unit.offset + y, here ? 1 : NEARBY_WALLS);
-                }
+            for (const piece of walledAround(unit.car, hover.x, hover.y, placing)) {
+                drawWalls(ctx, now, piece.kind, piece.facing, TRAIN_X + piece.x, unit.offset + piece.y, piece.pointed ? 1 : NEARBY_WALLS);
             }
         }
 
