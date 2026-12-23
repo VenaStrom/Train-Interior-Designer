@@ -1,0 +1,2 @@
+- tiles for walkways that passengers pathfind more on to avoid climbing over seats.
+- seat rotations?
