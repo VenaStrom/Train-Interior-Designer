@@ -25,6 +25,7 @@ daily events, and a choice of lines. What is described below but not built yet: 
 challenges, and the other cars and locomotives.
 
 The art is placeholder: 16-pixel tiles with letters on them, one PNG per picture in `assets/art/`. [ART.md](ART.md) lists them; paint over a file and reload.
+`yarn balance` plays twelve days with a handful of simple strategies and prints how each fares, for checking a change to the numbers.
 `?demo=workshop`, `?demo=station&skip=200` and `?demo=summary` open a screen directly with a throwaway run that leaves the saved one alone.
 `?demo=parts` opens the workshop on a train with every part in it, to see all the art in place, and `?demo=station&parts` puts that train at a platform.
 
