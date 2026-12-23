@@ -26,9 +26,9 @@ export type FurnitureSpec = {
     slow: number;
     /**
      * What it does good to. In the four cells beside it: seats there get the table bonus, or empty floor there becomes
-     * standing room. Or everyone travelling anywhere in its car, as a flower pot does.
+     * standing room. Or every place around it, out to PLANT_RADIUS, as a flower pot does.
      */
-    helps: "seats" | "standing" | "car" | null;
+    helps: "seats" | "standing" | "around" | null;
     /**
      * Its collision map: the edges of its cell that are solid, like the back rest of a seat. Nobody steps across
      * one in either direction, so the piece can only be got into, or past, over the edges not listed.
@@ -47,16 +47,18 @@ export const FURNITURE: Record<FurnitureKind, FurnitureSpec> = {
     bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, slow: 2, helps: null, walls: ["left"], comfort: 0.3, drowsy: 1.6, note: "Loved, but sleepers are slow to get off. Closed along the side away from its ladder." },
     pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, slow: 1, helps: "standing", walls: [], comfort: 0, drowsy: 1, note: "Lets passengers stand in the cells next to it." },
     table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: false, slow: 5, helps: "seats", walls: [], comfort: 0, drowsy: 1, note: "Seats next to it are more comfortable. Can be climbed across, very slowly." },
-    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, slow: 1, helps: "car", walls: [], comfort: 0, drowsy: 1, note: "Lifts the whole car a little, up to four pots." },
+    plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, slow: 1, helps: "around", walls: [], comfort: 0, drowsy: 1, note: "Lifts every place within two cells of it a little. Up to four pots count for a place." },
 };
 
 /** Standing is allowed only in a cell next to a pole, and nobody enjoys it. */
 export const STANDING_COMFORT = -0.1;
 /** What a table adds to each seat beside it. */
 export const TABLE_BONUS = 0.05;
-/** What each flower pot adds to everyone in its car, and how many pots count. */
+/** What each flower pot adds to every place it reaches, and how many pots count for one place. */
 export const PLANT_BONUS = 0.03;
 export const PLANT_LIMIT = 4;
+/** How many cells a flower pot reaches in every direction, diagonals included, inside its own car. */
+export const PLANT_RADIUS = 2;
 
 export const CAR_KINDS = ["basic", "subway", "cargo"] as const;
 export type CarKind = typeof CAR_KINDS[number];

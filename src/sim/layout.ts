@@ -1,7 +1,7 @@
 import type { FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
 import type { Facing, Train, Unit } from "../train";
-import { CENTRE, TRAIN_WIDTH, cellAt, facingAt, isDoor, isGangwayEnd, trainLength, unitsOf, wallsOf } from "../train";
+import { CENTRE, TRAIN_WIDTH, cellAt, facingAt, isDoor, isGangwayEnd, potsNear, trainLength, unitsOf, wallsOf } from "../train";
 
 /** Cells of platform beside the train. The outermost column is the way out of the station. */
 export const PLATFORM_WIDTH = 3;
@@ -36,7 +36,7 @@ export type Spot = {
     cell: number;
     kind: "seat" | "stand";
     furniture: FurnitureKind | null;
-    /** Of the spot itself, with any table beside it. The car's own comfort is separate. */
+    /** Of the spot itself, with any table beside it and the flower pots that reach it. The car's own comfort is separate. */
     comfort: number;
     drowsy: number;
     carIndex: number;
@@ -63,7 +63,7 @@ export type Layout = {
     /** Door cells that open onto the platform. */
     openDoors: number[];
     platformCells: number[];
-    /** Per car: what its type, lighting, flower pots and the locomotives add to a trip rating. */
+    /** Per car: what its type, its lighting and the locomotives add to a trip rating. */
     carComfort: number[];
     /** Per car: how its lighting scales walking speed. */
     carSpeed: number[];
@@ -174,10 +174,7 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
     const locoAppeal = train.locos.length === 0
         ? 0
         : train.locos.reduce((sum, kind) => sum + LOCOS[kind].appeal, 0) / train.locos.length;
-    const carComfort = train.cars.map(car => {
-        const plants = car.cells.filter(kind => kind && FURNITURE[kind].helps === "car").length;
-        return CARS[car.kind].appeal + LIGHTING[car.lighting].comfort + Math.min(plants, PLANT_LIMIT) * PLANT_BONUS + locoAppeal;
-    });
+    const carComfort = train.cars.map(car => CARS[car.kind].appeal + LIGHTING[car.lighting].comfort + locoAppeal);
     const carSpeed = train.cars.map(car => LIGHTING[car.lighting].speed);
 
     const spots: Spot[] = [];
@@ -191,16 +188,19 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
             return item && FURNITURE[item].helps === help && carOf[other] === carOf[cell];
         });
     };
+    const carUnits = units.filter(unit => unit.type === "car");
     for (let cell = 0; cell < size; cell++) {
         const carIndex = carOf[cell] ?? -1;
-        if (carIndex < 0) continue;
+        const unit = carUnits[carIndex];
+        if (unit?.type !== "car") continue;
         const item = furniture[cell] ?? null;
+        const pots = Math.min(potsNear(unit.car, cellX(cell) - TRAIN_X, cellY(cell) - unit.offset), PLANT_LIMIT) * PLANT_BONUS;
         if (item && FURNITURE[item].sit) {
-            const comfort = FURNITURE[item].comfort + (helpedWith(cell, "seats") ? TABLE_BONUS : 0);
+            const comfort = FURNITURE[item].comfort + (helpedWith(cell, "seats") ? TABLE_BONUS : 0) + pots;
             spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, carIndex });
         }
         else if (!item && tiles[cell] === "floor" && !reserved[cell] && helpedWith(cell, "standing")) {
-            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT, drowsy: 1, carIndex });
+            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT + pots, drowsy: 1, carIndex });
         }
     }
 

@@ -1,5 +1,5 @@
 import type { CarKind, FurnitureKind, LightingKind, LocoKind } from "./catalogue";
-import { CARS, EDGES, FURNITURE, LOCOS, RESALE } from "./catalogue";
+import { CARS, EDGES, FURNITURE, LOCOS, PLANT_RADIUS, RESALE } from "./catalogue";
 import { clamp } from "./rng";
 
 /** Every car is this many cells across. Space comes from length, which the platforms then limit. */
@@ -69,6 +69,22 @@ export const inCar = (kind: CarKind, x: number, y: number): boolean =>
 
 export const canBuild = (kind: CarKind, x: number, y: number): boolean =>
     inCar(kind, x, y) && !isDoor(kind, x, y) && !isGangwayEnd(kind, x, y);
+
+/**
+ * How many flower pots reach a cell of the car. `without` leaves the furniture of one cell out of the count,
+ * for asking what a pot put there would add.
+ */
+export const potsNear = (car: Car, x: number, y: number, without = -1): number => {
+    let pots = 0;
+    for (let otherY = y - PLANT_RADIUS; otherY <= y + PLANT_RADIUS; otherY++) {
+        for (let otherX = x - PLANT_RADIUS; otherX <= x + PLANT_RADIUS; otherX++) {
+            if (!inCar(car.kind, otherX, otherY) || otherY * TRAIN_WIDTH + otherX === without) continue;
+            const item = cellAt(car, otherX, otherY);
+            if (item && FURNITURE[item].helps === "around") pots++;
+        }
+    }
+    return pots;
+};
 
 /** One vehicle of the train and the row its front is at, counting from the front of the train. */
 export type Unit =

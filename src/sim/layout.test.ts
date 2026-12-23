@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
-import { EDGES, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
+import { EDGES, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
 import type { Car, Facing } from "../train";
 import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
@@ -197,7 +197,11 @@ describe("spots", () => {
         expect(layoutOf().spots).toEqual([]);
         const { spots } = layoutOf([2, 5, "pole"], [1, 5, "plant"]);
         expect(spots.map(spot => spot.cell)).toEqual([inTrain(FIRST, 2, 4), inTrain(FIRST, 3, 5), inTrain(FIRST, 2, 6)]);
-        expect(spots.every(spot => spot.kind === "stand" && spot.comfort === STANDING_COMFORT)).toBe(true);
+        // The flower pot gives no standing room, but it is near enough to lift what the pole gives
+        for (const spot of spots) {
+            expect(spot.kind).toBe("stand");
+            expect(spot.comfort).toBeCloseTo(STANDING_COMFORT + PLANT_BONUS);
+        }
     });
 
     it("never lets anyone stand in a doorway or at a gangway end", () => {
@@ -217,13 +221,34 @@ describe("spots", () => {
         expect(comfortAt(0, 6)).toBeCloseTo(FURNITURE.seat.comfort);
     });
 
-    it("counts at most four flower pots, and adds lighting and the average locomotive", () => {
-        const car = carWith(1, "basic", [0, 1, 3, 4].map((x): Item => [x, 5, "plant"]));
-        car.cells[6 * TRAIN_WIDTH] = "plant";
+    it("lifts the places a flower pot reaches, diagonals included, and no others", () => {
+        const { spots } = layoutOf([0, 5, "plant"], [2, 3, "seat"], [2, 7, "seat"], [3, 5, "seat"], [0, 8, "seat"]);
+        const comfortAt = (x: number, y: number): number | undefined => spots.find(spot => spot.cell === inTrain(FIRST, x, y))?.comfort;
+        expect(comfortAt(2, 3)).toBeCloseTo(FURNITURE.seat.comfort + PLANT_BONUS);
+        expect(comfortAt(2, 7)).toBeCloseTo(FURNITURE.seat.comfort + PLANT_BONUS);
+        expect(comfortAt(3, 5)).toBeCloseTo(FURNITURE.seat.comfort);
+        expect(comfortAt(0, 8)).toBeCloseTo(FURNITURE.seat.comfort);
+    });
+
+    it("counts at most four flower pots for one place", () => {
+        const pots = [0, 1, 3, 4].map((x): Item => [x, 5, "plant"]);
+        const comfortOf = (...items: Item[]): number | undefined => layoutOf(...items, [2, 5, "seat"]).spots[0]?.comfort;
+        expect(comfortOf(...pots.slice(0, 3))).toBeCloseTo(FURNITURE.seat.comfort + 3 * PLANT_BONUS);
+        expect(comfortOf(...pots)).toBeCloseTo(FURNITURE.seat.comfort + PLANT_LIMIT * PLANT_BONUS);
+        expect(comfortOf(...pots, [0, 6, "plant"])).toBeCloseTo(FURNITURE.seat.comfort + PLANT_LIMIT * PLANT_BONUS);
+    });
+
+    it("does not let a flower pot reach into the next car", () => {
+        const train = { locos: ["basic" as const], cars: [carWith(1, "basic", [[1, 11, "plant"]]), carWith(2, "basic", [[1, 0, "seat"]])] };
+        expect(buildLayout(train, null).spots[0]?.comfort).toBeCloseTo(FURNITURE.seat.comfort);
+    });
+
+    it("adds lighting and the average locomotive to everyone in the car", () => {
+        const car = carWith(1, "basic");
         car.lighting = "warm";
         const layout = buildLayout({ locos: ["basic", "cargo"], cars: [car] }, null);
         const locos = (LOCOS.basic.appeal + LOCOS.cargo.appeal) / 2;
-        expect(layout.carComfort[0]).toBeCloseTo(4 * PLANT_BONUS + LIGHTING.warm.comfort + locos);
+        expect(layout.carComfort[0]).toBeCloseTo(LIGHTING.warm.comfort + locos);
         expect(layout.carSpeed[0]).toBe(LIGHTING.warm.speed);
     });
 });
