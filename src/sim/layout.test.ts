@@ -5,7 +5,7 @@ import type { Car, Facing } from "../train";
 import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
 import {
-    FLOOR_COST, GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
+    FLOOR_COST, GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X, WALKWAY_COST,
     buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge,
 } from "./layout";
 
@@ -164,6 +164,24 @@ describe("walking", () => {
         expect(enterCostOf(null)).toBe(FLOOR_COST);
     });
 
+    it("makes a walkway open from every side, cheaper to path over than floor and no quicker to walk", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "walkway"]])] }, null);
+        const walkway = inTrain(FIRST, 2, 5);
+        expect(layout.adjacent[walkway]).toHaveLength(4);
+        expect(layout.enterCost[walkway]).toBe(WALKWAY_COST);
+        expect(WALKWAY_COST).toBeGreaterThan(0);
+        expect(WALKWAY_COST).toBeLessThan(FLOOR_COST);
+        expect(layout.stepScale[walkway]).toBe(1);
+    });
+
+    it("charges doors, gangways, gangway ends and the platform as open floor", () => {
+        const train = { locos: ["basic" as const], cars: [carWith(1, "basic"), carWith(2, "basic")] };
+        const layout = buildLayout(train, { side: "left", length: 40 });
+        const cells = [inTrain(FIRST, 0, 2), inTrain(FIRST, CENTRE, 0), inTrain(SECOND, CENTRE, -1), cellOf(0, 0)];
+        expect(cells.map(cell => layout.tiles[cell])).toEqual(["door", "floor", "gangway", "platform"]);
+        for (const cell of cells) expect(layout.enterCost[cell]).toBe(FLOOR_COST);
+    });
+
     it("lets people into a comfy seat across the table it faces", () => {
         // Arm rests and back are solid, so the table's cell is the only way in
         const car = carWith(1, "basic", [[0, 5, "comfy", "right"], [1, 5, "table"]]);
@@ -240,6 +258,11 @@ describe("spots", () => {
             expect(spot.kind).toBe("stand");
             expect(spot.comfort).toBeCloseTo(STANDING_COMFORT + PLANT_BONUS);
         }
+    });
+
+    it("never makes standing room of a walkway, even beside a pole", () => {
+        const { spots } = layoutOf([2, 5, "pole"], [2, 4, "walkway"], [2, 6, "walkway"]);
+        expect(spots.map(spot => spot.cell)).toEqual([inTrain(FIRST, 1, 5), inTrain(FIRST, 3, 5)]);
     });
 
     it("never lets anyone stand in a doorway or at a gangway end", () => {

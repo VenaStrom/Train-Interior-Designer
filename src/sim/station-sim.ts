@@ -335,21 +335,23 @@ export class StationSim {
 
         const here = field[passenger.cell] ?? UNREACHABLE;
         let free = -1;
-        let freeDistance = here;
+        let freeCost = Infinity;
         let taken = -1;
-        let takenDistance = here;
+        let takenCost = Infinity;
         for (const other of this.layout.adjacent[passenger.cell] ?? []) {
             const distance = field[other] ?? UNREACHABLE;
             if (distance >= here) continue;
+            // The field leaves out what the step itself costs. Only the saving on a walkway counts here: slow cells are taken for floor
+            const cost = distance + Math.min(this.layout.enterCost[other] ?? FLOOR_COST, FLOOR_COST);
             if (this.occupant[other]) {
-                if (distance < takenDistance) {
+                if (cost < takenCost) {
                     taken = other;
-                    takenDistance = distance;
+                    takenCost = cost;
                 }
             }
-            else if (distance < freeDistance && this.mayEnter(passenger, other)) {
+            else if (cost < freeCost && this.mayEnter(passenger, other)) {
                 free = other;
-                freeDistance = distance;
+                freeCost = cost;
             }
         }
 

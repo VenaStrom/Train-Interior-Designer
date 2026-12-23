@@ -5,7 +5,7 @@ import { makeRng, randInt } from "../rng";
 import type { Car, Train } from "../train";
 import { CENTRE, FACINGS, STEP, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
 import type { Layout, Platform } from "./layout";
-import { buildLayout, cellOf, cellX, cellY } from "./layout";
+import { FLOOR_COST, TRAIN_X, WALKWAY_COST, buildLayout, cellOf, cellX, cellY } from "./layout";
 import type { Passenger } from "./station-sim";
 import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, headingOf, makePassenger } from "./station-sim";
 
@@ -32,6 +32,23 @@ const poleCar = (id: number): Car => {
         car.cells[y * TRAIN_WIDTH + 1] = "pole";
         car.cells[y * TRAIN_WIDTH + 3] = "pole";
     }
+    return car;
+};
+
+/** A car with every cell of its aisle that can have one laid with walkway. */
+const withWalkway = (car: Car): Car => {
+    for (let y = 0; y < CARS[car.kind].length; y++) {
+        if (canBuild(car.kind, CENTRE, y)) car.cells[y * TRAIN_WIDTH + CENTRE] = "walkway";
+    }
+    return car;
+};
+
+/** Benches along the walls and three cells of aisle between them. */
+const benchCar = (id: number): Car => {
+    const car = fullCar(id, "basic");
+    car.cells.forEach((_, cell) => {
+        if (cell % TRAIN_WIDTH !== 0 && cell % TRAIN_WIDTH !== TRAIN_WIDTH - 1) car.cells[cell] = null;
+    });
     return car;
 };
 
@@ -300,6 +317,41 @@ describe("alighting", () => {
             return sim.tick;
         };
         expect(ticksOut("table") - ticksOut(null)).toBe((FURNITURE.table.slow - 1) * BASE_STEP_TICKS);
+        // A walkway is preferred, not faster
+        expect(ticksOut("walkway")).toBe(ticksOut(null));
+    });
+
+    it("takes a longer way over a walkway for as long as the costs say it is worth it, and no longer", () => {
+        /** Whether someone `rows` of open floor behind the door's row, by the wall, walks out over the lane beside it. */
+        const takesLane = (rows: number, lane: FurnitureKind | null): boolean => {
+            const car = makeCar(1, "basic");
+            const seatRow = 3 + rows;
+            car.cells[seatRow * TRAIN_WIDTH] = "seat";
+            for (let y = 2; y <= seatRow; y++) car.cells[y * TRAIN_WIDTH + 1] = lane;
+            // Reaches only the front door, in row 2
+            const layout = buildLayout({ locos: ["basic"], cars: [car] }, { side: "left", length: 12 });
+            const [rider] = riders(layout, 1, 0);
+            if (!rider) throw new Error("There is no seat to ride in");
+            const sim = new StationSim(layout, [rider], [], makeRng(1));
+            let inLane = false;
+            while (rider.aboard && sim.tick < TICK_CAP) {
+                sim.step();
+                if (cellX(rider.cell) === TRAIN_X + 1) inLane = true;
+            }
+            expect(rider.aboard).toBe(false);
+            return inLane;
+        };
+        const answers = [1, 2, 3, 4, 5].flatMap(rows => {
+            // The lane is two steps longer: one across into it, and one along the door's own row before turning out
+            const [straight, round] = [rows * FLOOR_COST, (rows + 2) * WALKWAY_COST];
+            expect(takesLane(rows, null)).toBe(false);
+            // At the same price either way will do
+            if (straight === round) return [];
+            expect(takesLane(rows, "walkway"), rows + " rows").toBe(round < straight);
+            return [round < straight];
+        });
+        // Both answers have to have come up for this to say anything
+        expect(new Set(answers).size).toBe(2);
     });
 
     it("gets sleepers out of their bunks more slowly than people out of seats", () => {
@@ -391,6 +443,7 @@ describe("a busy station", () => {
         ["the starter train", starterTrain()],
         ["two full cars", { locos: ["basic"], cars: [fullCar(1, "basic"), fullCar(2, "subway")] }],
         ["cars full of poles", { locos: ["basic"], cars: [poleCar(1), poleCar(2)] }],
+        ["cars with a walkway down the aisle", { locos: ["basic"], cars: [withWalkway(fullCar(1, "basic")), withWalkway(benchCar(2))] }],
         ["a mixed train", { locos: ["basic", "cargo"], cars: [fullCar(1, "subway", "bunk"), fullCar(2, "cargo")] }],
     ];
 

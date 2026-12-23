@@ -1,6 +1,6 @@
 import type { CarKind, FurnitureKind } from "./catalogue";
 import type { Car, Facing, Train } from "./train";
-import { TRAIN_WIDTH, canBuild, makeCar } from "./train";
+import { CENTRE, TRAIN_WIDTH, canBuild, makeCar } from "./train";
 
 type Piece = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
 
@@ -27,7 +27,7 @@ const alongWalls = (y: number, kind: FurnitureKind): Piece[] => [[0, y, kind, "r
 export const showcaseTrain = (): Train => ({
     locos: ["basic", "cargo"],
     cars: [
-        // Seats in rows and round tables, comfy seats turned every way
+        // Seats in rows and round tables, comfy seats turned every way, and a walkway down the aisle from one gangway end to the other
         carWith(1, "basic", [
             ...across(0, "seat", "backward"),
             ...across(3, "seat", "forward"),
@@ -39,6 +39,7 @@ export const showcaseTrain = (): Train => ({
             [0, 10, "comfy", "forward"], [1, 10, "comfy", "forward"],
             [3, 10, "comfy", "backward"], [4, 10, "comfy", "backward"],
             [0, 1, "plant"], [4, 1, "plant"],
+            ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((y): Piece => [CENTRE, y, "walkway"]),
         ]),
         // Benches along the walls and poles down the middle
         carWith(2, "subway", [

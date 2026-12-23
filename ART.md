@@ -50,8 +50,9 @@ a quarter, a half or three quarters when the piece is placed facing another way.
 | `pole.png` | 16 x 16 | light grey, letter P | A grab pole. Passengers stand in the cells around it |
 | `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable. Passengers can climb across it, very slowly, so it is not a wall |
 | `plant.png` | 16 x 16 | green, letter F | A flower pot. Lifts the places within two cells of it |
+| `walkway.png` | 16 x 16 | pale blue-grey with four studs, no letter | A marked walkway on the floor, which passengers prefer to walk on. The one piece that fills its cell completely, like a floor, and sits edge to edge with the next, so it should tile. People walk over it |
 
-Poles, tables and flower pots are turned as well, which only shows if their picture is not the same from every side.
+Poles, tables, flower pots and walkways are turned as well, which only shows if their picture is not the same from every side.
 
 Which edges of a piece are solid is its collision map: the `walls` list on each piece in `src/catalogue.ts`, naming edges
 of the picture as `front` (top), `right`, `back` (bottom) and `left`. Nobody steps across a listed edge. The comfy seat's

@@ -41,6 +41,14 @@ describe("what a pole helps", () => {
         const car = carWith([1, 5, "seat"], [2, 4, "table"]);
         expect(sorted(helpedBy(car, 2, 5, "pole"))).toEqual([{ x: 3, y: 5, now: true }, { x: 2, y: 6, now: true }]);
     });
+
+    it("is never a walkway, which has nothing to point out itself either", () => {
+        const car = carWith([1, 5, "walkway"], [2, 4, "walkway"], [3, 5, "walkway"], [2, 6, "walkway"]);
+        expect(helpedBy(car, 2, 5, "pole")).toEqual([]);
+        expect(helpedBy(car, 2, 6, "walkway")).toEqual([]);
+        expect(reachOf(car, 2, 6, "walkway")).toBeNull();
+        expect(walledAround(car, 2, 5, null)).toEqual([]);
+    });
 });
 
 describe("what a flower pot helps", () => {

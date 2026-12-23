@@ -21,6 +21,7 @@ export const COLOURS = {
     pole: "#b9b9b9",
     table: "#8a6a45",
     plant: "#4f9a4a",
+    walkway: "#6d8594",
     selected: "#f2f2f2",
     hover: "#ffffff",
     wall: "#ff5252",

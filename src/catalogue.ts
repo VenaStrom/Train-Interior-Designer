@@ -3,7 +3,7 @@
  * so they live in one place and nothing else hard-codes a price or a stat.
  */
 
-export const FURNITURE_KINDS = ["seat", "comfy", "bunk", "pole", "table", "plant"] as const;
+export const FURNITURE_KINDS = ["seat", "comfy", "bunk", "pole", "table", "plant", "walkway"] as const;
 export type FurnitureKind = typeof FURNITURE_KINDS[number];
 
 export const EDGES = ["front", "right", "back", "left"] as const;
@@ -50,6 +50,7 @@ export const FURNITURE: Record<FurnitureKind, FurnitureSpec> = {
     pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, slow: 1, helps: "standing", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Lets passengers stand in the cells next to it." },
     table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: false, slow: 5, helps: "seats", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Seats next to it are more comfortable. Can be climbed across, very slowly." },
     plant: { name: "Flower pot", glyph: "F", price: 50, sit: false, blocks: true, slow: 1, helps: "around", walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Lifts every place within two cells of it a little. Up to four pots count for a place." },
+    walkway: { name: "Walkway", glyph: "W", price: 5, sit: false, blocks: false, slow: 1, helps: null, walls: [], comfort: 0, drowsy: 1, extraStops: 0, note: "Passengers go out of their way to walk on it, and nobody stands on it." },
 };
 
 /** Standing is allowed only in a cell next to a pole, and nobody enjoys it. */

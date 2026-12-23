@@ -181,6 +181,7 @@ describe("saving", () => {
         run.money = 5000;
         buyCar(run, "subway");
         placeFurniture(run, 1, 1, 1, "bunk", "right");
+        placeFurniture(run, 1, 2, 5, "walkway");
         setLighting(run, 1, "cold");
         saveRun(store, run);
         expect(loadRun(store)).toEqual(run);

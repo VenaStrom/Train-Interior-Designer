@@ -16,10 +16,10 @@ until a day ends with the money below zero. The run is saved in the browser afte
 
 | Where | Control |
 |---|---|
-| Workshop | Click or drag to place the selected furniture, right-click to remove, wheel to scroll the train, keys 1 to 6 pick furniture and X picks remove. R turns the piece under the cursor, or the next one to be placed, a quarter clockwise, and Shift+R turns it the other way. Ctrl and the wheel, a touchpad pinch or the + and - keys zoom. Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, until the day starts |
+| Workshop | Click or drag to place the selected furniture, right-click to remove, wheel to scroll the train, keys 1 to 7 pick furniture and X picks remove. R turns the piece under the cursor, or the next one to be placed, a quarter clockwise, and Shift+R turns it the other way. Ctrl and the wheel, a touchpad pinch or the + and - keys zoom. Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, until the day starts |
 | Station | Space pauses, keys 1 to 5 set the speed, Enter leaves the station, R turns the view, F fits it, a mouse wheel, a touchpad pinch or the + and - keys zoom, drag or two fingers on a touchpad pan |
 
-What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), six pieces of furniture,
+What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), seven pieces of furniture,
 lighting, the ticket price, popularity, lateness and fines, short platforms and walking through to another car,
 daily events, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
 challenges, and the other cars and locomotives.

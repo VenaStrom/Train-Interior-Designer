@@ -12,12 +12,16 @@ export const TRAIN_X = PLATFORM_WIDTH;
 
 /** What it costs a path to enter a cell of open floor, a door, a gangway or the platform. Every other cost is measured against it. */
 export const FLOOR_COST = 2;
+/** What it costs a path to enter a walkway. Half of open floor, so people go up to twice as far to stay on one. It takes them no less time. */
+export const WALKWAY_COST = 1;
 /** How many times worse than it really is a path counts a slow cell, so people keep to the aisle when there is one. */
 const AISLE_PULL = 2;
 
 /** What it costs a path to enter a cell with this in it. */
-export const enterCostOf = (item: FurnitureKind | null): number =>
-    item && FURNITURE[item].slow > 1 ? Math.round(FURNITURE[item].slow * AISLE_PULL * FLOOR_COST) : FLOOR_COST;
+export const enterCostOf = (item: FurnitureKind | null): number => {
+    if (item === "walkway") return WALKWAY_COST;
+    return item && FURNITURE[item].slow > 1 ? Math.round(FURNITURE[item].slow * AISLE_PULL * FLOOR_COST) : FLOOR_COST;
+};
 
 export const SEAT_COST = enterCostOf("seat");
 

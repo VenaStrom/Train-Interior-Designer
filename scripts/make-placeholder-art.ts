@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
-import type { Edge } from "../src/catalogue";
+import type { Edge, FurnitureKind } from "../src/catalogue";
 import { CAR_KINDS, FURNITURE, FURNITURE_KINDS, LOCOS, LOCO_KINDS } from "../src/catalogue";
 import { COLOURS, FLOOR_TINT } from "../src/colours";
 import { TRAIN_WIDTH } from "../src/train";
@@ -201,6 +201,22 @@ const furnitureTile = (colour: Colour, glyph: string, walls: readonly Edge[]): P
     return tile;
 };
 
+/**
+ * A walkway fills its cell like a floor, so a row of them runs on without gaps. Its four studs look the same from
+ * every side, because it is furniture and the game turns it like any other piece.
+ */
+const walkwayTile = (colour: Colour): Picture => {
+    const tile = picture(CELL, CELL);
+    rect(tile, 0, 0, CELL, CELL, colour);
+    for (const x of [3, 11]) {
+        for (const y of [3, 11]) rect(tile, x * UNIT, y * UNIT, 2 * UNIT, 2 * UNIT, shade(colour, 1.3));
+    }
+    return tile;
+};
+
+const furnitureArt = (kind: FurnitureKind): Picture =>
+    kind === "walkway" ? walkwayTile(hex(COLOURS[kind])) : furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls);
+
 /** The whole vehicle, front at the top. The pale band is the nose, so it is plain which way it faces. */
 const loco = (length: number, name: string): Picture => {
     const colour = hex(COLOURS.loco);
@@ -247,7 +263,7 @@ const slots: [name: string, art: Picture][] = [
     ["platform", floorTile(hex(COLOURS.platform))],
     ["platform-edge", platformEdgeTile(hex(COLOURS.platformEdge))],
     ["platform-mark", platformMarkTile(hex(COLOURS.platformMark))],
-    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls)]),
+    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureArt(kind)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
     ["passenger", passenger(null)],
     ["passenger-walk-1", passenger("left")],
