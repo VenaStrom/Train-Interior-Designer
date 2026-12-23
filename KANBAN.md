@@ -5,7 +5,7 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-- **A bunk holds two people.** One cell, two berths.
+Nothing in progress.
 
 ## Next up
 
@@ -54,7 +54,7 @@ Nothing queued. Pull from the backlog.
 - Someone carried past their stop vanishes and frees their seat.
 - Seat backs, passable tables, the reach of flower pots, waiting marks and the fixed step choice did not move end money for these bots.
 - **Waiting marks hardly matter**: about a second a stop, even with the crowd standing in front of the doors where there are none.
-- **Bunks pay back very slowly**: about 18 to 35 more a day for 16 of them, with over 40% fewer boarders because places stay taken.
+- **Bunks paid back very slowly when they held one person.** Not measured again since they hold two, and no bot buys them.
 - **No bot buys walkways**, so what they do for money over a run is unmeasured.
 
 ### Content from the design document
@@ -72,6 +72,7 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **A bunk holds two people.** They lie out of the way, so its cell stays free to step through, and each takes a slow step to get up.
 - **Passengers stay aboard between days.** People going past the end of the line, and sleepers in bunks near it, keep their seats
   overnight, show in the workshop, and ride on the next day. Their seat cannot be changed and their car cannot be sold. `?demo=morning` shows it. *(from notes.md)*
 - **Without waiting marks the crowd stands in front of the doors** as the train pulls in, as well as pushing into the doorway.

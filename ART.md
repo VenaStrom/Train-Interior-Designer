@@ -46,7 +46,7 @@ a quarter, a half or three quarters when the piece is placed facing another way.
 |---|---|---|---|
 | `seat.png` | 16 x 16 | blue, letter S, dark bar along the bottom | Ordinary seat. Its back rest is a wall in the game: nobody steps across the bottom edge, so make that edge read as solid |
 | `comfy.png` | 16 x 16 | purple, letter C, dark bars along the bottom and both sides | Comfy seat. Its back and both arm rests are walls, so the only way in is from the front, the top edge. Should read as clearly nicer than the seat |
-| `bunk.png` | 16 x 16 | teal, letter B, dark bar along the left | A bunk someone sleeps in, head at the top and ladder on the right. Turned like the seats. Its left edge, the side away from the ladder, is solid and is the one that goes against a wall |
+| `bunk.png` | 16 x 16 | teal, letter B, dark bar along the left | A bunk that sleeps two, head at the top and ladder on the right. Turned like the seats. Its left edge, the side away from the ladder, is solid and is the one that goes against a wall. The two people in it are drawn at half size, side by side across it |
 | `pole.png` | 16 x 16 | light grey, letter P | A grab pole. Passengers stand in the cells around it |
 | `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable. Passengers can climb across it, very slowly, so it is not a wall |
 | `plant.png` | 16 x 16 | green, letter F | A flower pot. Lifts the places within two cells of it |
