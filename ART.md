@@ -11,6 +11,8 @@ over it, save, and reload the game. No code changes.
 - **View:** straight down from above.
 - **Which way is up:** the front of the train is the top of the picture. The game turns the art itself when the train is
   shown running left to right, which is why the placeholder letters lie on their side in the station view.
+- **Furniture faces up:** every piece is drawn facing the front of the train, and the game turns the picture to whichever
+  of the four ways the piece was placed. So one picture per piece is enough.
 - **Background:** transparent unless the slot says it is a floor or a platform. Furniture and people are drawn on top of the floor.
 - **Formats:** `.png`, and also `.svg` or `.webp`. The file name without the extension is the slot name. Keep one file per slot.
 - A slot can be done on its own. Finished art and placeholders mix fine.
@@ -35,18 +37,20 @@ edges so the grid stays visible; real art can drop it.
 
 ### Furniture
 
-One cell each, transparent background, drawn over the car floor.
+One cell each, transparent background, drawn over the car floor. Draw each one **facing the top of the picture**.
+For a seat that means the back rest runs along the **bottom** edge and the sitter looks up. The game turns the picture
+a quarter, a half or three quarters when the piece is placed facing another way.
 
 | File | Pixels | Placeholder | What it is |
 |---|---|---|---|
-| `seat.png` | 16 x 16 | blue, letter S | Ordinary seat |
-| `comfy.png` | 16 x 16 | purple, letter C | Comfy seat. Should read as clearly nicer than the seat |
-| `bunk.png` | 16 x 16 | teal, letter B | A bunk someone sleeps in |
+| `seat.png` | 16 x 16 | blue, letter S, dark bar along the bottom | Ordinary seat. Its back rest is a wall in the game: nobody steps across the bottom edge, so make that edge read as solid |
+| `comfy.png` | 16 x 16 | purple, letter C, dark bar along the bottom | Comfy seat, with the same wall at its back. Should read as clearly nicer than the seat |
+| `bunk.png` | 16 x 16 | teal, letter B | A bunk someone sleeps in. Turned like the seats, but it has no back and can be climbed into from every side |
 | `pole.png` | 16 x 16 | light grey, letter P | A grab pole. Passengers stand in the cells around it |
 | `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable |
 | `plant.png` | 16 x 16 | green, letter F | A flower pot |
 
-Seats are all drawn the same way round for now. If you want them to face the aisle or each other, say so and I will add facing.
+Poles, tables and flower pots are turned as well, which only shows if their picture is not the same from every side.
 
 ### Locomotives
 

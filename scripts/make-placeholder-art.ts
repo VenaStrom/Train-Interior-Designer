@@ -158,11 +158,15 @@ const gangwayTile = (): Picture => {
     return tile;
 };
 
-/** Furniture sits on the floor, so one pixel of floor shows around it. */
-const furnitureTile = (colour: Colour, glyph: string): Picture => {
+/**
+ * Furniture sits on the floor, so one pixel of floor shows around it. It is drawn facing the front of the train,
+ * which puts a back rest along the bottom edge. The game turns the picture to the way each piece faces.
+ */
+const furnitureTile = (colour: Colour, glyph: string, back: boolean): Picture => {
     const tile = picture(CELL, CELL);
     rect(tile, UNIT, UNIT, CELL - 2 * UNIT, CELL - 2 * UNIT, colour);
-    write(tile, glyph, CELL / 2, CELL / 2, UNIT, TEXT);
+    if (back) rect(tile, UNIT, CELL - 4 * UNIT, CELL - 2 * UNIT, 3 * UNIT, shade(colour, 0.5));
+    write(tile, glyph, CELL / 2, CELL / 2 - (back ? UNIT : 0), UNIT, TEXT);
     return tile;
 };
 
@@ -193,7 +197,7 @@ const slots: [name: string, art: Picture][] = [
     ["gangway", gangwayTile()],
     ["platform", floorTile(hex(COLOURS.platform))],
     ["platform-edge", floorTile(hex(COLOURS.platformEdge))],
-    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph)]),
+    ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].back)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
     ["passenger", passenger()],
 ];
