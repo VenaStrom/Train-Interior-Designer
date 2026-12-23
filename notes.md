@@ -6,3 +6,4 @@
 - stations in the line picker should be represented by sprites, so you easily can count the stations and the platform length can also be drawn. maybe also color coded platform. the station building sprite can be color coded in order mark things like guards or whathaveyou.
 - passenger directions so they don't hover to their destination. and walk cycle
 - ctrl+z in workshop
+- station coloring. the platform should be colored grey (like now) when all doors reach, yellow on some missing doors, and red (which should be rare) when no doors / one or two doors reach. 
