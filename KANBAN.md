@@ -5,13 +5,7 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Two agents, each on its own branch.
-
-- **The yearly licence.** A fee due at the end of every twelfth month, larger each year, always shown in the workshop.
-  With it: crowds that keep growing, the worst mark for anyone left on the platform, and restructuring in place of instant
-  bankruptcy, where things can only be sold, at a loss, until the debt is covered.
-- **Waiting marks that matter.** Without them the crowd bunches round the doors and squeezing past in a doorway is slow.
-  The aim is a busy stop taking a third to a half longer without marks.
+Nothing in progress.
 
 ## Next up
 
@@ -20,6 +14,12 @@ Nothing queued. Pull from the backlog.
 ## Waiting on you
 
 
+- **The first licence is 6,500, not the 3,000 we talked about.** At 3,000 one full car still had about 17,700 after its third
+  renewal, so nothing pushed it to grow. Say if the first year should be gentler (`LICENCE_FEE` in `src/economy.ts`).
+- **A run cannot yet go on for ever.** The fee grows 60% a year and eight cars of seats top out near 100,000 a year, so the best
+  bots end in year 8 or 9. Either the fee levels off, or trains get ways to earn more: that is what unlocks could be for.
+- **Restructuring rarely saves a missed licence** in later years: selling a full car raises about 900 against a five-figure fee.
+  It mostly rescues small debts from a bad day. Should a missed licence be payable in instalments instead?
 - **How should comfort pay?** My proposal: a ticket class for each car, with its own price. First class costs far more to
   fit out and fills slowly, but each seat earns several times a standard one, so metro cars and luxury cars can share a train.
 - **What carries over between runs?** My proposal: reputation earned by how many years a run lasts, spent on unlocking parts
@@ -52,21 +52,20 @@ Nothing queued. Pull from the backlog.
 - **A roguelite layer**: parts to unlock, upgrades to parts, and modifiers for a run such as waiting marks at every station.
 - **Something new every year** so that a run that lasts does not go stale.
 
-### Balance, from `yarn balance` (20 seeds, 12 days, rerun 2026-12-23)
+### Balance, from `yarn balance` (4 seeds, 3 years, rerun 2026-12-23)
 
-- **A third car never pays**, about 3,600 behind in every run: two cars already leave only about six people a day behind.
-- **A second car pays back slowly**: more a day, but still about 480 behind in cash on day 12.
-- **Comfort is a trap**: a car of comfy seats and flower pots ends about 4,700 behind a car full of plain seats.
-- **A full single car snowballs** to about 6,000 with little worth buying.
-- **Popularity hardly moves**: between about 46% and 65%.
-- **Leaving a station early never pays.**
-- **Engine trouble sinks three cars on one locomotive**: fines of about 400 that day. No bot buys a second locomotive, so that way out is untested.
+- **The starter train left alone fails its first renewal.** One full car gets through two years and is out of money in the third.
+- **Growing pays now**: two cars have about 23,000 after the third renewal, three about 31,000.
+- **Stops run over their timetable far more**: 22% of them, and about half of the busy ones without waiting marks. Late fines
+  are about 100 to 140 a day for a train that keeps growing.
+- **Comfort is still a trap**: a car of comfy seats and flower pots fails its first renewal.
+- **Leaving a station early still never pays.**
+- **Popularity still hardly moves**, drifting down to about 45% as crowds outgrow the train.
+- **A long train at a short platform can take over five minutes to settle.** The run counts those as never settling; they do, slowly.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
-- Seat backs, passable tables, the reach of flower pots, waiting marks and the fixed step choice did not move end money for these bots.
-- **Waiting marks hardly matter**: about a second a stop, even with the crowd standing in front of the doors where there are none.
-- **Bunks paid back very slowly when they held one person.** Not measured again since they hold two, and no bot buys them.
-- **No bot buys walkways**, so what they do for money over a run is unmeasured.
+- No bot buys bunks, walkways or a second kind of car for comfort, so those are unmeasured.
+- Very rarely someone who has boarded is also counted as having got off at the same stop.
 
 ### Content from the design document
 
@@ -83,6 +82,13 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **The yearly licence**: 6,500 at the end of year one and 60% more each year, shown in the workshop's top bar and on the day's books.
+- **Crowds grow 6% a month, for ever**, and anyone left on the platform gives the worst rating there is. Once the train is
+  full the rest of the crowd is turned away at the entrance.
+- **Restructuring in place of instant bankruptcy**: in debt nothing can be bought, everything sells for 40% of its price,
+  popularity drops, and the run ends only when nothing left would cover the debt.
+- **Waiting marks matter**: a busy stop takes a third to 60% longer without them. With marks the crowd keeps the whole way out
+  of each door clear; squeezing past someone in a doorway is slow everywhere.
 - **Decided, on rising costs:** a yearly fee with a deadline, not a creep. Crowds grow for ever, and people who cannot get on
   rate the line really poorly. Debt means restructuring: sell at a loss and limp on. A run may last for ever if it keeps up.
 - **Decided:** one in ten passengers travel on past the end of the line. The extra money it brings in is for rising costs to take back.
