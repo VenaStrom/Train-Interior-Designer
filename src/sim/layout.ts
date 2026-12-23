@@ -1,0 +1,222 @@
+import type { FurnitureKind } from "../catalogue";
+import { CARS, FURNITURE, LIGHTING, LOCOS, PLANT_BONUS, PLANT_LIMIT, STANDING_COMFORT, TABLE_BONUS } from "../catalogue";
+import type { Train, Unit } from "../train";
+import { CENTRE, TRAIN_WIDTH, cellAt, isDoor, isGangwayEnd, trainLength, unitsOf } from "../train";
+
+/** Cells of platform beside the train. The outermost column is the way out of the station. */
+export const PLATFORM_WIDTH = 3;
+/** The grid always has room for a platform on both sides, so a cell keeps its number from station to station. */
+export const GRID_WIDTH = TRAIN_WIDTH + 2 * PLATFORM_WIDTH;
+/** The grid column of the train's first column. */
+export const TRAIN_X = PLATFORM_WIDTH;
+
+/** What it costs a path to enter a cell with a seat in it, so people keep to the aisle when there is one. */
+export const SEAT_COST = 4;
+
+export const SIDES = ["left", "right"] as const;
+/** Which side of the train the platform is on, looking from above with the front of the train at the top. */
+export type Side = typeof SIDES[number];
+
+export type Platform = {
+    side: Side;
+    /** Rows of train it reaches, from the front. Doors past it stay shut. */
+    length: number;
+};
+
+export type TileKind = "void" | "floor" | "door" | "gangway" | "platform" | "loco";
+
+/** Somewhere a passenger can travel: a seat, or a cell to stand in next to a pole. */
+export type Spot = {
+    cell: number;
+    kind: "seat" | "stand";
+    furniture: FurnitureKind | null;
+    /** Of the spot itself, with any table beside it. The car's own comfort is separate. */
+    comfort: number;
+    drowsy: number;
+    carIndex: number;
+};
+
+/** The train at a station, or in the workshop when there is no platform, as one grid of cells. */
+export type Layout = {
+    width: number;
+    height: number;
+    tiles: TileKind[];
+    furniture: (FurnitureKind | null)[];
+    /** Index of the car each cell belongs to, or -1. */
+    carOf: Int16Array;
+    /** The cells a passenger can step to from each cell. */
+    adjacent: number[][];
+    enterCost: Uint8Array;
+    spots: Spot[];
+    /** Platform cells where passengers leave the station. */
+    exits: number[];
+    /** Door cells that open onto the platform. */
+    openDoors: number[];
+    platformCells: number[];
+    /** Per car: what its type, lighting, flower pots and the locomotives add to a trip rating. */
+    carComfort: number[];
+    /** Per car: how its lighting scales walking speed. */
+    carSpeed: number[];
+    units: Unit[];
+    platform: Platform | null;
+};
+
+export const cellX = (cell: number): number => cell % GRID_WIDTH;
+export const cellY = (cell: number): number => Math.floor(cell / GRID_WIDTH);
+export const cellOf = (x: number, y: number): number => y * GRID_WIDTH + x;
+
+const isWalkable = (tile: TileKind | undefined, furniture: FurnitureKind | null | undefined): boolean => {
+    if (tile === undefined || tile === "void" || tile === "loco") return false;
+    return !(furniture && FURNITURE[furniture].blocks);
+};
+
+export const buildLayout = (train: Train, platform: Platform | null): Layout => {
+    const units = unitsOf(train);
+    const height = Math.max(trainLength(train), platform?.length ?? 0);
+    const size = GRID_WIDTH * height;
+    const tiles = new Array<TileKind>(size).fill("void");
+    const furniture = new Array<FurnitureKind | null>(size).fill(null);
+    const carOf = new Int16Array(size).fill(-1);
+    const reserved = new Uint8Array(size);
+
+    for (const unit of units) {
+        for (let y = 0; y < unit.length; y++) {
+            for (let x = 0; x < TRAIN_WIDTH; x++) {
+                const cell = cellOf(TRAIN_X + x, unit.offset + y);
+                if (unit.type === "loco") {
+                    tiles[cell] = "loco";
+                    continue;
+                }
+                tiles[cell] = isDoor(unit.car.kind, x, y) ? "door" : "floor";
+                furniture[cell] = cellAt(unit.car, x, y);
+                carOf[cell] = unit.index;
+                if (isGangwayEnd(unit.car.kind, x, y)) reserved[cell] = 1;
+            }
+        }
+    }
+
+    // A gangway needs both cars to allow it
+    for (let i = 0; i + 1 < units.length; i++) {
+        const front = units[i];
+        const back = units[i + 1];
+        if (front?.type !== "car" || back?.type !== "car") continue;
+        if (!CARS[front.car.kind].passthrough || !CARS[back.car.kind].passthrough) continue;
+        tiles[cellOf(TRAIN_X + CENTRE, back.offset - 1)] = "gangway";
+    }
+
+    const platformCells: number[] = [];
+    const exits: number[] = [];
+    if (platform) {
+        const first = platform.side === "left" ? 0 : TRAIN_X + TRAIN_WIDTH;
+        const exitX = platform.side === "left" ? 0 : GRID_WIDTH - 1;
+        for (let y = 0; y < platform.length; y++) {
+            for (let x = first; x < first + PLATFORM_WIDTH; x++) {
+                const cell = cellOf(x, y);
+                tiles[cell] = "platform";
+                platformCells.push(cell);
+                if (x === exitX) exits.push(cell);
+            }
+        }
+    }
+
+    const enterCost = new Uint8Array(size);
+    const adjacent: number[][] = [];
+    const openDoors: number[] = [];
+    for (let cell = 0; cell < size; cell++) {
+        const here: number[] = [];
+        adjacent.push(here);
+        const tile = tiles[cell];
+        const item = furniture[cell];
+        if (!isWalkable(tile, item)) continue;
+        enterCost[cell] = item && FURNITURE[item].sit ? SEAT_COST : 1;
+
+        const x = cellX(cell);
+        const neighbours = [cell - GRID_WIDTH, cell + GRID_WIDTH];
+        if (x > 0) neighbours.push(cell - 1);
+        if (x < GRID_WIDTH - 1) neighbours.push(cell + 1);
+        for (const other of neighbours) {
+            if (other < 0 || other >= size) continue;
+            const otherTile = tiles[other];
+            if (!isWalkable(otherTile, furniture[other])) continue;
+            // The only way between train and platform is a door
+            if ((tile === "platform") !== (otherTile === "platform")) {
+                const trainSide = tile === "platform" ? otherTile : tile;
+                if (trainSide !== "door") continue;
+                if (tile === "door") openDoors.push(cell);
+            }
+            here.push(other);
+        }
+    }
+
+    const locoAppeal = train.locos.length === 0
+        ? 0
+        : train.locos.reduce((sum, kind) => sum + LOCOS[kind].appeal, 0) / train.locos.length;
+    const carComfort = train.cars.map(car => {
+        const plants = car.cells.filter(kind => kind === "plant").length;
+        return CARS[car.kind].appeal + LIGHTING[car.lighting].comfort + Math.min(plants, PLANT_LIMIT) * PLANT_BONUS + locoAppeal;
+    });
+    const carSpeed = train.cars.map(car => LIGHTING[car.lighting].speed);
+
+    const spots: Spot[] = [];
+    const besideA = (cell: number, kind: FurnitureKind): boolean => {
+        const x = cellX(cell);
+        const around = [cell - GRID_WIDTH, cell + GRID_WIDTH];
+        if (x > 0) around.push(cell - 1);
+        if (x < GRID_WIDTH - 1) around.push(cell + 1);
+        return around.some(other => furniture[other] === kind && carOf[other] === carOf[cell]);
+    };
+    for (let cell = 0; cell < size; cell++) {
+        const carIndex = carOf[cell] ?? -1;
+        if (carIndex < 0) continue;
+        const item = furniture[cell] ?? null;
+        if (item && FURNITURE[item].sit) {
+            const comfort = FURNITURE[item].comfort + (besideA(cell, "table") ? TABLE_BONUS : 0);
+            spots.push({ cell, kind: "seat", furniture: item, comfort, drowsy: FURNITURE[item].drowsy, carIndex });
+        }
+        else if (!item && tiles[cell] === "floor" && !reserved[cell] && besideA(cell, "pole")) {
+            spots.push({ cell, kind: "stand", furniture: null, comfort: STANDING_COMFORT, drowsy: 1, carIndex });
+        }
+    }
+
+    return {
+        width: GRID_WIDTH, height, tiles, furniture, carOf, adjacent, enterCost,
+        spots, exits, openDoors, platformCells, carComfort, carSpeed, units, platform,
+    };
+};
+
+/** What the workshop shows about one car. */
+export type CarReport = {
+    seats: number;
+    standing: number;
+    /** Seats and standing cells no door can be reached from. Nobody will ever use them. */
+    cutOff: number;
+};
+
+/** Counts the places in each car, and which of them a passenger could never get to from any door. */
+export const inspectTrain = (train: Train): CarReport[] => {
+    const layout = buildLayout(train, null);
+    const reached = new Uint8Array(layout.tiles.length);
+    const queue: number[] = [];
+    layout.tiles.forEach((tile, cell) => {
+        if (tile !== "door") return;
+        reached[cell] = 1;
+        queue.push(cell);
+    });
+    for (let head = 0; head < queue.length; head++) {
+        for (const other of layout.adjacent[queue[head] ?? -1] ?? []) {
+            if (reached[other]) continue;
+            reached[other] = 1;
+            queue.push(other);
+        }
+    }
+
+    const reports: CarReport[] = train.cars.map(() => ({ seats: 0, standing: 0, cutOff: 0 }));
+    for (const spot of layout.spots) {
+        const report = reports[spot.carIndex];
+        if (!report) continue;
+        if (!reached[spot.cell]) report.cutOff++;
+        else if (spot.kind === "seat") report.seats++;
+        else report.standing++;
+    }
+    return reports;
+};
