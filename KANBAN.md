@@ -5,17 +5,18 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
-  while they are in it. On the next day's line they travel on to a station. *(from notes.md)* One agent, on its own branch.
+- **A bunk holds two people.** One cell, two berths.
 
 ## Next up
 
-- **A bunk holds two people.** One cell, two berths. Starts once passengers staying aboard is merged, because both change how
-  the simulation keeps track of who is where.
+Nothing queued. Pull from the backlog.
 
 ## Waiting on you
 
 
+- **How many people travel on past the end of the line?** One in ten now (`THROUGH_SHARE` in `src/economy.ts`), which makes
+  the game clearly easier: a full car ends on about 8,100 where it was 6,000, and a second car now pays back. At 3 in 100 the
+  old difficulty is roughly kept, but only one or two people stay the night. This belongs with the talk about rising costs.
 - **Balance changes the playthroughs suggest.** None applied. In the order I would try them:
   crowds growing 6% a month instead of 3% (then a second car pays); engine trouble cutting power to 80% instead of 70%;
   comfy seats worth 0.3 instead of 0.2 together with a harsher mark for being left behind and popularity counting for more
@@ -71,6 +72,8 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Done
 
+- **Passengers stay aboard between days.** People going past the end of the line, and sleepers in bunks near it, keep their seats
+  overnight, show in the workshop, and ride on the next day. Their seat cannot be changed and their car cannot be sold. `?demo=morning` shows it. *(from notes.md)*
 - **Without waiting marks the crowd stands in front of the doors** as the train pulls in, as well as pushing into the doorway.
 - **Walkway tiles**: a cheap floor marking, key 7. People go up to twice as far to stay on one, and nobody stands on one. *(from notes.md)*
 - **Waiting marks by the doors**, a station attribute shown on the line picker, in the timetable and on the platform. Where there
