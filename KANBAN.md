@@ -5,17 +5,12 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Two agents still out, each on its own branch, merged into `main` one at a time once the checks pass.
-
-- **Waiting marks by the doors**, as a station attribute: where there are none, boarders crowd the doorway. *(from notes.md)*
-- **Passengers in bunks travel more stations.** *(from notes.md)*
-- **Walkway tiles** that passengers prefer to walk on. *(from notes.md)*
+- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
+  while they are in it. On the next day's line they travel on to a station. *(from notes.md)* One agent, on its own branch.
 
 ## Next up
 
-- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
-  while they are in it. On the next day's line they pick a station and travel there. *(from notes.md)* Starts once the four
-  above are merged, because it reaches into the same files as three of them.
+Nothing queued. Pull from the backlog.
 
 ## Waiting on you
 
@@ -26,6 +21,8 @@ Two agents still out, each on its own branch, merged into `main` one at a time o
   in what people will pay; and maybe 1,100 to start with instead of 1,000. Say which, if any.
 
 ## Yours, whenever
+
+- **New art slots:** `walkway` (a floor tile), `platform-mark` (the waiting mark beside a door, drawn for a platform on the left).
 
 - **Redraw `passenger.png` from above, facing up.** The game now turns people to the way they walk or sit, so the face
   drawn from the front lies on its side half the time. `passenger-walk-1.png` and `passenger-walk-2.png` are new: the two
@@ -53,7 +50,10 @@ Two agents still out, each on its own branch, merged into `main` one at a time o
 - **Engine trouble sinks three cars on one locomotive**: fines of about 400 that day. No bot buys a second locomotive, so that way out is untested.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
-- Seat backs, passable tables and the reach of flower pots did not move the results for these bots.
+- Seat backs, passable tables, the reach of flower pots, waiting marks and the fixed step choice did not move end money for these bots.
+- **Waiting marks hardly matter yet**: about 0.1 to 2 seconds a stop. Letting people stand in front of the doors where there are none would make them count.
+- **Bunks pay back very slowly**: about 18 to 35 more a day for 16 of them, with over 40% fewer boarders because places stay taken.
+- **No bot buys walkways**, so what they do for money over a run is unmeasured.
 
 ### Content from the design document
 
@@ -70,6 +70,12 @@ Two agents still out, each on its own branch, merged into `main` one at a time o
 
 ## Done
 
+- **Walkway tiles**: a cheap floor marking, key 7. People go up to twice as far to stay on one, and nobody stands on one. *(from notes.md)*
+- **Waiting marks by the doors**, a station attribute shown on the line picker, in the timetable and on the platform. Where there
+  are none, people boarding push into the doorway. They shorten a stop by about 0.1 to 2 seconds. *(from notes.md)*
+- **Passengers in bunks ride two stations further** and pay for them. *(from notes.md)*
+- **People go round a seat when that is cheaper.** Choosing a step used to ignore what the step itself cost, so they climbed
+  over seats the costs said to avoid. Stations running over their timetable went from 8.7% to 6.4% in the balance run.
 - **Ctrl+Z in the workshop**, with Ctrl+Shift+Z or Ctrl+Y to redo and buttons in the top bar. A drag is one step; a day cannot be undone. *(from notes.md)*
 - **A seat under the cursor tags what helps it**: the table beside it and the flower pots that reach it.
 - **The line picker draws each line**: a station per stop, with its platform against the length of the train, amber where it is too short. *(from notes.md)*
