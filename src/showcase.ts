@@ -47,16 +47,16 @@ export const showcaseTrain = (): Train => ({
             [2, 2, "pole"], [2, 5, "pole"], [2, 8, "pole"],
             [0, 11, "table"], [4, 11, "table"],
         ]),
-        // Bunks turned every way, then a corner with one of everything else
+        // Bunks turned every way, each with its closed side to a wall and its ladder to the aisle, then a corner with one of everything else
         carWith(3, "cargo", [
-            ...[1, 2, 3].flatMap(y => alongWalls(y, "bunk")),
-            [0, 5, "bunk", "forward"], [4, 5, "bunk", "forward"],
-            [0, 6, "bunk", "backward"], [4, 6, "bunk", "backward"],
+            ...across(0, "bunk", "right"),
+            ...[2, 3, 4, 5].flatMap((y): Piece[] => [[0, y, "bunk", "forward"], [TRAIN_WIDTH - 1, y, "bunk", "backward"]]),
             [0, 10, "table"], [4, 10, "table"],
             [0, 11, "comfy", "forward"], [4, 11, "comfy", "forward"],
             [2, 12, "pole"],
             ...alongWalls(13, "seat"),
-            [0, 15, "plant"], [2, 15, "plant"], [4, 15, "plant"],
+            ...across(15, "bunk", "left"),
+            [2, 15, "plant"],
         ]),
     ],
 });

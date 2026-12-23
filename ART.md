@@ -45,12 +45,16 @@ a quarter, a half or three quarters when the piece is placed facing another way.
 |---|---|---|---|
 | `seat.png` | 16 x 16 | blue, letter S, dark bar along the bottom | Ordinary seat. Its back rest is a wall in the game: nobody steps across the bottom edge, so make that edge read as solid |
 | `comfy.png` | 16 x 16 | purple, letter C, dark bar along the bottom | Comfy seat, with the same wall at its back. Should read as clearly nicer than the seat |
-| `bunk.png` | 16 x 16 | teal, letter B | A bunk someone sleeps in. Turned like the seats, but it has no back and can be climbed into from every side |
+| `bunk.png` | 16 x 16 | teal, letter B, dark bar along the left | A bunk someone sleeps in, head at the top and ladder on the right. Turned like the seats. Its left edge, the side away from the ladder, is solid and is the one that goes against a wall |
 | `pole.png` | 16 x 16 | light grey, letter P | A grab pole. Passengers stand in the cells around it |
 | `table.png` | 16 x 16 | brown, letter T | A table. Makes the seats next to it more comfortable |
 | `plant.png` | 16 x 16 | green, letter F | A flower pot |
 
 Poles, tables and flower pots are turned as well, which only shows if their picture is not the same from every side.
+
+Which edges of a piece are solid is its collision map: the `walls` list on each piece in `src/catalogue.ts`, naming edges
+of the picture as `front` (top), `right`, `back` (bottom) and `left`. Nobody steps across a listed edge. To close the arm
+rests of the comfy seat as well, for instance, its list becomes `["back", "left", "right"]`.
 
 ### Locomotives
 
