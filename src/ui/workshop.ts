@@ -1,0 +1,357 @@
+import type { FurnitureKind } from "../catalogue";
+import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "../catalogue";
+import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
+import type { Game } from "../game";
+import type { View } from "../render";
+import { COLOURS, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
+import type { Route } from "../route";
+import type { RunState } from "../run";
+import {
+    MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, moveCar, moveLoco, offersFor,
+    placeFurniture, sellCar, sellLoco, setLighting, setPrice,
+} from "../run";
+import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
+import { cellAt, carResale, canBuild, dailyUpkeep, isDoor, locoResale, powerOf, speedFactor, trainLength, weightOf } from "../train";
+import { button, clock, el, heading, money, note, percent, row, sizeCanvas } from "./dom";
+
+type Tool = FurnitureKind | "remove";
+
+/** Pixels per cell. Fixed, so a long train scrolls instead of shrinking under the cursor. */
+const CELL = 30;
+const TOP_MARGIN = 28;
+
+/** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
+export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
+    let tool: Tool = "seat";
+    let layout = buildLayout(run.train, null);
+    let selected = layout.units.findIndex(unit => unit.type === "car");
+    let scroll = 0;
+    let painting: "place" | "clear" | null = null;
+    let hint = "Pick something on the left and click a cell to place it. Drag to place a row. Right-click removes.";
+    const offers = offersFor(run);
+
+    const top = el("header", { class: "bar" });
+    const left = el("aside", { class: "panel" });
+    const right = el("aside", { class: "panel" });
+    const status = el("footer", { class: "bar" });
+    const canvas = el("canvas");
+    const stage = el("div", { class: "stage" }, [canvas]);
+    root.append(el("div", { class: "screen workshop" }, [top, left, stage, right, status]));
+
+    const route = (): Route | undefined => offers.routes[run.routeChoice];
+
+    const view = (): View => ({
+        cell: CELL,
+        x: Math.round((stage.clientWidth - GRID_WIDTH * CELL) / 2),
+        y: TOP_MARGIN - scroll,
+        sideways: false,
+    });
+
+    /** Where the chosen line's short platforms end, so it shows which doors will stay shut. */
+    const markers = (): { row: number; label: string }[] => {
+        const length = trainLength(run.train);
+        const byRow = new Map<number, string[]>();
+        for (const station of route()?.stations ?? []) {
+            if (station.platform.length >= length) continue;
+            byRow.set(station.platform.length, [...(byRow.get(station.platform.length) ?? []), station.name]);
+        }
+        return [...byRow].map(([at, names]) => ({ row: at, label: "platform ends: " + names.join(", ") }));
+    };
+
+    const draw = (): void => {
+        const { ctx, width, height } = sizeCanvas(canvas);
+        const now = view();
+        ctx.fillStyle = COLOURS.background;
+        ctx.fillRect(0, 0, width, height);
+        drawLayout(ctx, now, layout, { selectedUnit: selected, markers: markers() });
+
+        ctx.font = "12px monospace";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        layout.units.forEach((unit, index) => {
+            const [x, y] = toCanvas(now, TRAIN_X, unit.offset);
+            ctx.fillStyle = index === selected ? COLOURS.text : COLOURS.dim;
+            ctx.fillText(unitLabel(unit), x - 12, y + 2);
+        });
+    };
+
+    const renderTop = (): void => {
+        const slider = el("input");
+        slider.type = "range";
+        slider.min = String(MIN_PRICE);
+        slider.max = String(MAX_PRICE);
+        slider.value = String(run.price);
+        const shown = el("span", { class: "value", text: String(run.price) });
+        slider.addEventListener("input", () => {
+            setPrice(run, Number(slider.value));
+            shown.textContent = String(run.price);
+            game.save();
+        });
+        top.replaceChildren(
+            el("span", { class: "title", text: "WORKSHOP" }),
+            el("span", { text: dateOf(run.month) }),
+            el("span", { text: "money: " + money(run.money) }),
+            el("span", { text: "popularity: " + percent(run.popularity) }),
+            el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
+            button("menu", () => game.menu()),
+        );
+    };
+
+    const renderLeft = (): void => {
+        const pickTool = (next: Tool): void => {
+            tool = next;
+            renderLeft();
+        };
+        const tools = [
+            button("x  Remove", () => pickTool("remove"), { active: tool === "remove", title: "Sells furniture back at full price. Right-click does the same." }),
+            ...FURNITURE_KINDS.map((kind, index) => {
+                const spec = FURNITURE[kind];
+                return button(spec.glyph + "  " + spec.name.padEnd(11) + money(spec.price).padStart(4), () => pickTool(kind), {
+                    active: tool === kind, title: spec.note + " Key " + (index + 1) + ".",
+                });
+            }),
+        ];
+
+        const stock: HTMLElement[] = [];
+        for (const kind of CAR_KINDS) {
+            const spec = CARS[kind];
+            stock.push(button("+ " + spec.name.padEnd(12) + money(spec.price).padStart(4), () => {
+                if (buyCar(run, kind)) selected = layout.units.length;
+                refresh();
+            }, { disabled: run.money < spec.price || run.train.cars.length >= MAX_CARS, title: spec.note }));
+            stock.push(note(spec.length + " long, " + spec.doorRows.length + (spec.doorRows.length === 1 ? " door pair, " : " door pairs, ")
+                + (spec.passthrough ? "walk-through" : "no way through"), "dim"));
+        }
+        for (const kind of LOCO_KINDS) {
+            const spec = LOCOS[kind];
+            stock.push(button("+ " + spec.name.padEnd(12) + money(spec.price).padStart(4), () => {
+                buyLoco(run, kind);
+                refresh();
+            }, { disabled: run.money < spec.price || run.train.locos.length >= MAX_LOCOS, title: spec.note }));
+            stock.push(note("power " + spec.power + ", " + spec.length + " long, stacks at " + spec.stacking + "x", "dim"));
+        }
+
+        left.replaceChildren(
+            heading("Build"),
+            el("div", { class: "stack" }, tools),
+            note(tool === "remove" ? "Sells furniture back at full price." : FURNITURE[tool].note),
+            heading("Rolling stock"),
+            el("div", { class: "stack" }, stock),
+            note("Cars and locomotives sell for half. Furniture sells for what it cost."),
+        );
+    };
+
+    const selectedPanel = (): HTMLElement[] => {
+        const unit = layout.units[selected];
+        if (!unit) return [heading("Selected"), note("Click a car or a locomotive.")];
+
+        if (unit.type === "loco") {
+            const spec = LOCOS[unit.kind];
+            return [
+                heading("Selected: " + spec.name),
+                row("power", String(spec.power)),
+                row("upkeep", money(spec.upkeep) + " a day"),
+                note(spec.note, "dim"),
+                el("div", { class: "line" }, [
+                    button("forward", () => { if (moveLoco(run, unit.index, -1)) selected--; refresh(); }, { disabled: unit.index === 0 }),
+                    button("back", () => { if (moveLoco(run, unit.index, 1)) selected++; refresh(); }, { disabled: unit.index === run.train.locos.length - 1 }),
+                    button("sell " + money(locoResale(unit.kind)), () => { sellLoco(run, unit.index); refresh(); }, { disabled: run.train.locos.length <= 1 }),
+                ]),
+            ];
+        }
+
+        const spec = CARS[unit.car.kind];
+        const report = inspectTrain(run.train)[unit.index];
+        return [
+            heading("Selected: " + spec.name),
+            row("seats", String(report?.seats ?? 0)),
+            row("standing room", String(report?.standing ?? 0)),
+            ...(report && report.cutOff > 0 ? [row("cut off from every door", String(report.cutOff), "bad")] : []),
+            row("upkeep", money(spec.upkeep) + " a day"),
+            note(spec.note, "dim"),
+            el("div", { class: "line" }, [
+                el("span", { class: "key", text: "lighting: " }),
+                ...LIGHTING_KINDS.map(kind => button(
+                    LIGHTING[kind].name.toLowerCase() + (LIGHTING[kind].price && unit.car.lighting !== kind ? " " + LIGHTING[kind].price : ""),
+                    () => { setLighting(run, unit.index, kind); refresh(); },
+                    {
+                        active: unit.car.lighting === kind,
+                        disabled: unit.car.lighting !== kind && run.money < LIGHTING[kind].price,
+                        title: "walking speed x" + LIGHTING[kind].speed + ", comfort " + (LIGHTING[kind].comfort >= 0 ? "+" : "") + LIGHTING[kind].comfort,
+                    },
+                )),
+            ]),
+            el("div", { class: "line" }, [
+                button("forward", () => { if (moveCar(run, unit.index, -1)) selected--; refresh(); }, { disabled: unit.index === 0 }),
+                button("back", () => { if (moveCar(run, unit.index, 1)) selected++; refresh(); }, { disabled: unit.index === run.train.cars.length - 1 }),
+                button("sell " + money(carResale(unit.car)), () => { sellCar(run, unit.index); refresh(); }, { disabled: run.train.cars.length <= 1 }),
+            ]),
+        ];
+    };
+
+    const trainPanel = (): HTMLElement[] => {
+        const reports = inspectTrain(run.train);
+        const seats = reports.reduce((sum, report) => sum + report.seats, 0);
+        const standing = reports.reduce((sum, report) => sum + report.standing, 0);
+        const cutOff = reports.reduce((sum, report) => sum + report.cutOff, 0);
+        const length = trainLength(run.train);
+        const speed = speedFactor(run.train, offers.event?.power ?? 1);
+        const verdict = speed < 0.995 ? "falls behind on every leg" : speed > 1.005 ? "can win back a delay" : "keeps time";
+        return [
+            heading("Train"),
+            row("places", seats + " seats, " + standing + " standing"),
+            ...(cutOff > 0 ? [row("cut off from every door", String(cutOff), "bad")] : []),
+            row("length", length + " rows"),
+            row("power / weight", Math.round(powerOf(run.train.locos) * (offers.event?.power ?? 1)) + " / " + weightOf(run.train)),
+            row("speed", percent(speed) + ", " + verdict, speed < 0.995 ? "bad" : speed > 1.005 ? "good" : undefined),
+            row("upkeep", money(dailyUpkeep(run.train)) + " a day"),
+            row("station fee", money(stationFee(length)) + " a stop"),
+        ];
+    };
+
+    const routeCard = (offer: Route, index: number): HTMLElement => {
+        const length = trainLength(run.train);
+        const pays = meanWillingness(run.popularity, offer.fareScale, offers.event?.willingness ?? 1);
+        const table = el("table", {}, [
+            el("tr", {}, ["station", "platform", "crowd", "stop", "run"].map(text => el("th", { text }))),
+            ...offer.stations.map((station, at) => {
+                const short = station.platform.length < length;
+                const last = at === offer.stations.length - 1;
+                return el("tr", {}, [
+                    el("td", { text: station.name }),
+                    el("td", {
+                        class: short ? "warn" : undefined,
+                        text: station.platform.length + " " + station.platform.side,
+                        title: short ? "The last " + (length - station.platform.length) + " rows of the train stop past the end of this platform." : undefined,
+                    }),
+                    el("td", { text: last ? "-" : "~" + crowdSize(station.crowd, run.popularity, offers.event?.crowd ?? 1, 0) }),
+                    el("td", { text: clock(station.dwell) }),
+                    el("td", { text: at === 0 ? "-" : clock(station.legTime) }),
+                ]);
+            }),
+        ]);
+        const card = el("div", { class: "card" + (index === run.routeChoice ? " active" : "") }, [
+            el("div", { class: "card-title", text: offer.name }),
+            note(offer.blurb, "dim"),
+            row("track access", money(offer.accessFee)),
+            row("passengers pay up to about", money(pays) + " a stop", run.price > pays ? "warn" : undefined),
+            table,
+        ]);
+        card.addEventListener("click", () => {
+            run.routeChoice = index;
+            refresh();
+        });
+        return card;
+    };
+
+    const renderRight = (): void => {
+        right.replaceChildren(
+            ...selectedPanel(),
+            ...trainPanel(),
+            heading("Today: " + dateOf(run.month)),
+            ...(offers.event
+                ? [el("div", { class: "row" }, [el("span", { class: "warn", text: offers.event.name + ". " }), offers.event.blurb])]
+                : [note("An ordinary day.", "dim")]),
+            note("Pick a line to run."),
+            ...offers.routes.map(routeCard),
+            button("Start the day", () => game.station(), { class: "primary" }),
+        );
+    };
+
+    const refresh = (): void => {
+        layout = buildLayout(run.train, null);
+        selected = Math.min(selected, layout.units.length - 1);
+        const most = Math.max(0, layout.height * CELL + 2 * TOP_MARGIN - stage.clientHeight);
+        scroll = Math.min(Math.max(0, scroll), most);
+        renderTop();
+        renderLeft();
+        renderRight();
+        status.replaceChildren(el("span", { text: hint }));
+        draw();
+        game.save();
+    };
+
+    const under = (event: MouseEvent): ReturnType<typeof pickUnit> => {
+        const box = canvas.getBoundingClientRect();
+        const [gridX, gridY] = toGrid(view(), event.clientX - box.left, event.clientY - box.top);
+        return pickUnit(layout, gridX, gridY);
+    };
+
+    const describe = (picked: NonNullable<ReturnType<typeof pickUnit>>): string => {
+        const unit = layout.units[picked.unit];
+        if (!unit) return "";
+        if (unit.type === "loco") return LOCOS[unit.kind].name + ". " + LOCOS[unit.kind].note;
+        const item = cellAt(unit.car, picked.x, picked.y);
+        if (item) return FURNITURE[item].name + ". " + FURNITURE[item].note;
+        if (isDoor(unit.car.kind, picked.x, picked.y)) return "Door. Opens when the platform is on this side and reaches this far.";
+        if (!canBuild(unit.car.kind, picked.x, picked.y)) return "Gangway to the next car. Kept clear.";
+        return "Empty floor.";
+    };
+
+    const apply = (picked: NonNullable<ReturnType<typeof pickUnit>>, mode: "place" | "clear"): void => {
+        const unit = layout.units[picked.unit];
+        if (unit?.type !== "car") return;
+        if (mode === "clear") {
+            if (clearFurniture(run, unit.index, picked.x, picked.y)) refresh();
+            return;
+        }
+        if (tool === "remove") return;
+        if (placeFurniture(run, unit.index, picked.x, picked.y, tool)) refresh();
+        else if (canBuild(unit.car.kind, picked.x, picked.y) && cellAt(unit.car, picked.x, picked.y) !== tool && run.money < FURNITURE[tool].price) {
+            hint = "Not enough money for a " + FURNITURE[tool].name.toLowerCase() + ".";
+            status.replaceChildren(el("span", { class: "bad", text: hint }));
+        }
+    };
+
+    const onDown = (event: MouseEvent): void => {
+        const picked = under(event);
+        if (!picked) return;
+        painting = event.button === 2 || tool === "remove" ? "clear" : "place";
+        if (selected !== picked.unit) {
+            selected = picked.unit;
+            refresh();
+        }
+        apply(picked, painting);
+    };
+    const onMove = (event: MouseEvent): void => {
+        const picked = under(event);
+        if (!picked) return;
+        if (painting) apply(picked, painting);
+        else {
+            hint = describe(picked);
+            status.replaceChildren(el("span", { text: hint }));
+        }
+    };
+    const onUp = (): void => {
+        painting = null;
+    };
+    const onWheel = (event: WheelEvent): void => {
+        event.preventDefault();
+        scroll += event.deltaY;
+        refresh();
+    };
+    const onMenu = (event: Event): void => event.preventDefault();
+    const onKey = (event: KeyboardEvent): void => {
+        const kind = FURNITURE_KINDS[Number(event.key) - 1];
+        if (kind) tool = kind;
+        else if (event.key === "x" || event.key === "0") tool = "remove";
+        else return;
+        renderLeft();
+    };
+
+    canvas.addEventListener("mousedown", onDown);
+    canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("contextmenu", onMenu);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", draw);
+    game.redraw = draw;
+    refresh();
+
+    return (): void => {
+        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("resize", draw);
+    };
+};
