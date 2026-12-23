@@ -15,9 +15,8 @@ Nothing queued. Pull from the backlog.
 
 - **Try the pinch zoom on the real trackpad.** It only got tested with made-up wheel events. If it is jumpy or dead, say which.
 - **Rim round the cars: keep or drop?** Locomotives now sit straight on the background; cars still get a thin dark rim.
-- **Bunk: close the head and foot ends too?** Going by your picture (head at the top, ladder on the right) only its left edge,
-  the side away from the ladder, is solid. It is the `walls` list for the bunk in `src/catalogue.ts`.
-- **Arm rests on the comfy seat: solid too?** One word each in its `walls` list. Only its back is solid now.
+- **A comfy seat facing a table cannot be got into.** Its only open edge is the front, and the table blocks that cell. The table
+  bonus still works from the side. Leave it as a design constraint, or let people sit down across a table?
 - **Station view: sideways or upright by default?** Sideways for now, R turns it.
 - **Push `main` to GitHub?** Nothing of mine is pushed until you say so.
 - **Art still on placeholders:** `loco-cargo`, `floor-basic`, `floor-subway`, `floor-cargo`, `platform`, `platform-edge`.
@@ -60,6 +59,8 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Solid edges show in the workshop**: red on the piece under the cursor, fainter on the eight around it.
+- **Comfy seats have solid arm rests**, so the only way in is from the front. Bunk ends stay open: you can squeeze by.
 - **A collision map for furniture**: each piece lists its solid edges in the catalogue, and a bunk is closed on the side away from its ladder.
 - **Zoom in the workshop**: Ctrl and the wheel, a pinch, + and -, or the buttons in the bottom bar.
 - **`?demo=parts`**: a train with every part in it, and demos no longer touch the saved run.
