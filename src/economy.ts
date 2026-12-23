@@ -6,6 +6,11 @@ export const START_PRICE = 8;
 export const MIN_PRICE = 1;
 export const MAX_PRICE = 40;
 
+/** Share of the people who turn up that want to go past the end of the line. With something to sit in they stay aboard overnight. */
+export const THROUGH_SHARE = 0.1;
+/** Most stops past the end of the line that one of them wants to go. */
+export const THROUGH_STOPS = 3;
+
 /** What an ordinary passenger on an ordinary line will pay per stop when the train's reputation is middling. */
 export const BASE_WILLINGNESS = 10;
 /** How far apart passengers are in what they will pay, as a share of the average. */

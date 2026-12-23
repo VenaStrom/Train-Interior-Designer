@@ -27,7 +27,9 @@ export const showSummary = (root: HTMLElement, game: Game, run: RunState, summar
         row("money", money(run.money - summary.net) + " to " + money(run.money), bankrupt ? "bad" : undefined),
 
         heading("Passengers"),
+        ...(tally.wokeAboard > 0 ? [row("aboard from the day before", String(tally.wokeAboard))] : []),
         row("carried", String(tally.boarded)),
+        row("staying aboard overnight", String(tally.stayedAboard)),
         row("left on the platform", String(tally.leftBehind), tally.leftBehind > 0 ? "warn" : undefined),
         row("stayed away over the price", String(tally.pricedOut)),
         row("taken past their stop", String(tally.carriedPast), tally.carriedPast > 0 ? "bad" : undefined),

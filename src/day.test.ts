@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { FURNITURE } from "./catalogue";
-import type { DaySummary, Leg } from "./day";
+import type { DaySummary, Leg, Overnight } from "./day";
 import { Day, costsOf, incomeOf } from "./day";
-import { CLEANING_PER_PASSENGER, lateFine, stationFee } from "./economy";
+import { CLEANING_PER_PASSENGER, THROUGH_STOPS, compensation, lateFine, rateTrip, stationFee } from "./economy";
 import { makeRng } from "./rng";
 import type { DayEvent, Route, RouteKind, Station } from "./route";
 import { ROUTE_KINDS, generateRoute, noEvent } from "./route";
+import { TRAIN_X, cellOf } from "./sim/layout";
 import type { Passenger } from "./sim/station-sim";
-import { TICKS_PER_SECOND } from "./sim/station-sim";
+import { BASE_STEP_TICKS, TICKS_PER_SECOND } from "./sim/station-sim";
 import type { Train } from "./train";
 import { TRAIN_WIDTH, dailyUpkeep, makeCar, starterTrain, trainLength } from "./train";
 
@@ -72,8 +73,8 @@ describe("a full day", () => {
 
             const { tally, ledger } = played.summary;
             expect(tally.boarded).toBeGreaterThan(0);
-            // Nobody was hurried, so everyone who got on also got off where they wanted
-            expect(tally.boarded).toBe(tally.alighted);
+            // Nobody was hurried, so everyone who got on also got off where they wanted, or is still in their seat
+            expect(tally.boarded).toBe(tally.alighted + tally.stayedAboard);
             expect(tally.carriedPast).toBe(0);
             expect(ledger.compensation).toBe(0);
         }
@@ -163,7 +164,8 @@ describe("people travelling in bunks", () => {
 
         checkBooks(played, train, route);
         expect(played.summary.tally.boarded).toBe(boardedAt.size);
-        expect(played.summary.tally.alighted).toBe(boardedAt.size);
+        expect(played.summary.tally.alighted).toBe(alightedAt.size);
+        expect(played.summary.tally.stayedAboard).toBe(boardedAt.size - alightedAt.size);
         expect(inBunk.size).toBeGreaterThan(0);
         expect(inBunk.size).toBeLessThan(boardedAt.size);
         let longer = 0;
@@ -171,10 +173,131 @@ describe("people travelling in bunks", () => {
             const extra = inBunk.has(passenger) ? FURNITURE.bunk.extraStops : 0;
             expect(passenger.stops).toBe(Math.min(last - from, passenger.wanted + extra));
             expect(passenger.fare).toBe(PRICE * passenger.stops);
-            expect(alightedAt.get(passenger)).toBe(from + passenger.stops);
+            // Whoever has further to go than the line does not get off at all today
+            expect(alightedAt.get(passenger)).toBe(passenger.wanted + extra > last - from ? undefined : from + passenger.stops);
             if (passenger.stops > passenger.wanted) longer++;
         }
         expect(longer).toBeGreaterThan(0);
+    });
+});
+
+describe("people staying aboard overnight", () => {
+    /** Seats down both walls and poles down the middle, so that a crowd fills the seats and then stands. */
+    const mixedTrain = (): Train => {
+        const car = makeCar(1, "basic");
+        for (const y of [3, 4, 5, 6, 7, 8]) {
+            car.cells[y * TRAIN_WIDTH] = y < 6 ? "seat" : "bunk";
+            car.cells[y * TRAIN_WIDTH + TRAIN_WIDTH - 1] = "seat";
+        }
+        for (const y of [4, 7]) car.cells[y * TRAIN_WIDTH + 2] = "pole";
+        return { locos: ["basic"], cars: [car] };
+    };
+    const lineWithCrowds = (...crowds: number[]): Route => lineOf(...crowds.map((crowd, i) => station("ABCDEFGH"[i] ?? "", 30, crowd)));
+    const quiet = (stops: number): Route => lineWithCrowds(...new Array<number>(stops).fill(0));
+    const sleeper = (changes: Partial<Overnight> = {}): Overnight =>
+        ({ carId: 1, cell: 3 * TRAIN_WIDTH, stops: 2, price: PRICE, fare: 24, willingness: 12, stepTicks: BASE_STEP_TICKS, comfort: 0.1, drowsy: 1, ...changes });
+    const nextDay = (train: Train, route: Route, overnight: Overnight[], price = PRICE): Day =>
+        new Day({ train, price, popularity: 0.5, route, event: null, rng: makeRng(9), overnight });
+
+    it("are the ones with something to sit in and further to go than the line, and nobody who stands", () => {
+        let stayed = 0;
+        let stoodThrough = 0;
+        for (const seed of [1, 2, 3, 4, 5, 6]) {
+            const route = lineWithCrowds(30, 30, 30, 0);
+            const day = startDay(mixedTrain(), route, seed);
+            const beyondTheLine = new Map<Passenger, number>();
+            const played = play(day, ({ sim }) => {
+                if (!sim.settledDown) return false;
+                for (const passenger of sim.boarded) {
+                    const spot = sim.layout.spots[passenger.spot];
+                    const beyond = passenger.wanted + (spot?.extraStops ?? 0) - passenger.furthest;
+                    if (beyond > 0 && spot?.kind === "seat") beyondTheLine.set(passenger, beyond);
+                    else if (beyond > 0) stoodThrough++;
+                }
+                return true;
+            });
+            const expected = [...beyondTheLine.values()];
+            checkBooks(played, day.train, route);
+            const { overnight, tally } = played.summary;
+            expect(overnight.map(({ stops }) => stops).sort()).toEqual(expected.sort());
+            expect(tally.stayedAboard).toBe(overnight.length);
+            expect(tally.boarded).toBe(tally.alighted + tally.stayedAboard);
+            expect(Math.max(0, ...overnight.map(({ stops }) => stops))).toBeLessThanOrEqual(THROUGH_STOPS + FURNITURE.bunk.extraStops);
+            stayed += overnight.length;
+        }
+        expect(stayed).toBeGreaterThan(0);
+        expect(stoodThrough).toBeGreaterThan(0);
+    });
+
+    it("are back in the same seat at the first station and get off where their remaining stops point to", () => {
+        const people = [sleeper({ stops: 1 }), sleeper({ cell: 4 * TRAIN_WIDTH, stops: 3 }), sleeper({ cell: 5 * TRAIN_WIDTH, stops: 2 })];
+        const day = nextDay(mixedTrain(), quiet(5), people);
+        expect(day.sim.passengers.map(p => [p.state, p.aboard, p.stopsLeft])).toEqual([["settled", true, 1], ["settled", true, 3], ["settled", true, 2]]);
+        const seats = day.sim.passengers.map(p => p.cell);
+        expect(seats).toEqual([3, 4, 5].map(y => cellOf(TRAIN_X, 9 + y)));
+        const offAt: number[] = [];
+        play(day, ({ sim }) => {
+            if (!sim.settledDown) return false;
+            offAt[day.stationIndex] = sim.alighted.length;
+            return true;
+        });
+        expect(offAt).toEqual([0, 1, 1, 1, 0]);
+    });
+
+    it("pay for the rest of the trip once, at the price they boarded at, and rate it by that price", () => {
+        const person = sleeper({ stops: 2 });
+        const day = nextDay(mixedTrain(), quiet(4), [person], 30);
+        expect(day.ledger.tickets).toBe(2 * PRICE);
+        const { summary } = play(day);
+        expect(summary.ledger.tickets).toBe(2 * PRICE);
+        expect(summary.ledger.cleaning).toBe(0);
+        expect(summary.tally).toMatchObject({ wokeAboard: 1, boarded: 0, alighted: 1, stayedAboard: 0, ratingCount: 1 });
+        expect(summary.tally.ratingSum).toBe(rateTrip({ comfort: person.comfort, willingness: person.willingness, price: PRICE, delay: 0, wronged: false }));
+    });
+
+    it("never stay a second night: a trip past the end of the second line is cut there, and paid for only that far", () => {
+        const day = nextDay(mixedTrain(), quiet(3), [sleeper({ stops: 5 })]);
+        const { summary } = play(day);
+        expect(summary.ledger.tickets).toBe(2 * PRICE);
+        expect(summary.overnight).toEqual([]);
+        expect(summary.tally).toMatchObject({ wokeAboard: 1, alighted: 1, stayedAboard: 0 });
+    });
+
+    it("leave the books of both days adding up", () => {
+        for (const seed of [1, 2, 3, 4]) {
+            const route = lineWithCrowds(30, 30, 30, 0);
+            const first = play(startDay(mixedTrain(), route, seed)).summary;
+            expect(first.overnight.length).toBeGreaterThan(0);
+            const second = nextDay(mixedTrain(), route, first.overnight, 9);
+            const owed = first.overnight.reduce((sum, { stops, price }) => sum + Math.min(stops, 3) * price, 0);
+            expect(second.ledger.tickets).toBe(owed);
+            const played = play(second);
+            checkBooks({ ...played, fares: played.fares + owed }, second.train, route);
+            const { tally } = played.summary;
+            expect(tally.wokeAboard).toBe(first.tally.stayedAboard);
+            expect(tally.wokeAboard + tally.boarded).toBe(tally.alighted + tally.stayedAboard);
+            // Two days on, only people who boarded on the second are still there, and they paid its price
+            expect(played.summary.overnight.every(({ price }) => price === 9)).toBe(true);
+        }
+    });
+
+    it("are paid off at every stop they miss when their seat has been walled in", () => {
+        const train = mixedTrain();
+        const car = train.cars[0];
+        // The seat behind the door row, with its own back to the row behind it
+        for (const cell of [2 * TRAIN_WIDTH + 1, 3 * TRAIN_WIDTH + 1, 4 * TRAIN_WIDTH + 1]) if (car) car.cells[cell] = "plant";
+        if (car) car.facing[3 * TRAIN_WIDTH] = "backward";
+        const person = sleeper({ stops: 1 });
+        const { summary } = play(nextDay(train, quiet(4), [person]));
+        expect(summary.tally).toMatchObject({ wokeAboard: 1, alighted: 0, carriedPast: 3, stayedAboard: 0 });
+        expect(summary.ledger.compensation).toBe(3 * compensation(person.fare + PRICE, 1));
+    });
+
+    it("are left out when their seat is gone, or someone else has it", () => {
+        const people = [sleeper(), sleeper(), sleeper({ carId: 99 }), sleeper({ cell: 0 })];
+        const { summary } = play(nextDay(mixedTrain(), quiet(4), people));
+        expect(summary.tally).toMatchObject({ wokeAboard: 1, alighted: 1 });
+        expect(summary.ledger.tickets).toBe(2 * PRICE);
     });
 });
 
@@ -188,7 +311,7 @@ describe("people taken past their stop", () => {
         const { tally, ledger } = played.summary;
         expect(tally.carriedPast).toBeGreaterThan(0);
         expect(tally.alighted).toBeGreaterThan(0);
-        expect(tally.boarded).toBe(tally.alighted + tally.carriedPast);
+        expect(tally.boarded).toBe(tally.alighted + tally.carriedPast + tally.stayedAboard);
         expect(ledger.compensation).toBeGreaterThanOrEqual(tally.carriedPast * (2 * PRICE + 20));
     });
 
@@ -218,7 +341,7 @@ describe("people taken past their stop", () => {
         const { tally, ledger } = played.summary;
         expect(tally.boarded).toBe(5);
         expect(tally.carriedPast).toBeGreaterThan(0);
-        expect(tally.alighted).toBe(tally.boarded);
+        expect(tally.alighted + tally.stayedAboard).toBe(tally.boarded);
         expect(ledger.compensation).toBeGreaterThan(0);
     });
 });

@@ -1,16 +1,32 @@
 import {
-    CLEANING_PER_PASSENGER, LEFT_BEHIND_RATING, WILLINGNESS_SPREAD,
+    CLEANING_PER_PASSENGER, LEFT_BEHIND_RATING, THROUGH_SHARE, THROUGH_STOPS, WILLINGNESS_SPREAD,
     compensation, crowdSize, lateFine, meanWillingness, nextPopularity, rateTrip, stationFee,
 } from "./economy";
 import type { Rng } from "./rng";
-import { randNormal, randRange } from "./rng";
+import { randInt, randNormal, randRange } from "./rng";
 import type { DayEvent, Route, Station } from "./route";
 import { noEvent } from "./route";
-import { buildLayout } from "./sim/layout";
+import type { Place } from "./sim/layout";
+import { buildLayout, placeOf, seatAt } from "./sim/layout";
 import type { Passenger } from "./sim/station-sim";
 import { BASE_STEP_TICKS, StationSim, TICKS_PER_SECOND, makePassenger } from "./sim/station-sim";
 import type { Train } from "./train";
 import { dailyUpkeep, speedFactor, trainLength } from "./train";
+
+/** Someone who stays in their seat when the line ends, to ride on the next day. */
+export type Overnight = Place & {
+    /** Stops they still want to go. */
+    stops: number;
+    /** What they pay for each of them: the ticket price on the day they boarded. */
+    price: number;
+    /** What they have paid so far. */
+    fare: number;
+    willingness: number;
+    stepTicks: number;
+    /** Of the place, as it was when they boarded. */
+    comfort: number;
+    drowsy: number;
+};
 
 /** Money in and out over one day. Everything but tickets and the windfall is a cost. */
 export type Ledger = {
@@ -25,8 +41,12 @@ export type Ledger = {
 };
 
 export type Tally = {
+    /** Were aboard from the day before when the day began. */
+    wokeAboard: number;
     boarded: number;
     alighted: number;
+    /** Were still in their seats when the line ended, with further to go. */
+    stayedAboard: number;
     /** Came to the platform and did not get on. */
     leftBehind: number;
     /** Times a passenger was taken past their stop. */
@@ -55,6 +75,8 @@ export type DaySummary = {
     eventName: string;
     ledger: Ledger;
     tally: Tally;
+    /** The people counted in `tally.stayedAboard`. */
+    overnight: Overnight[];
     income: number;
     costs: number;
     net: number;
@@ -70,6 +92,8 @@ export type DaySetup = {
     route: Route;
     event: DayEvent | null;
     rng: Rng;
+    /** The people still aboard from the day before. Anyone whose seat is not in the train any more is left out. */
+    overnight?: readonly Overnight[];
 };
 
 /** Chance that a passenger wants to go one stop further, asked again after each stop. */
@@ -89,7 +113,7 @@ export class Day {
     readonly price: number;
     readonly ledger: Ledger;
     readonly tally: Tally = {
-        boarded: 0, alighted: 0, leftBehind: 0, carriedPast: 0, pricedOut: 0, ratingSum: 0, ratingCount: 0, worstDelay: 0,
+        wokeAboard: 0, boarded: 0, alighted: 0, stayedAboard: 0, leftBehind: 0, carriedPast: 0, pricedOut: 0, ratingSum: 0, ratingCount: 0, worstDelay: 0,
     };
     stationIndex = 0;
     /** Seconds behind the timetable on arriving at the current station. */
@@ -101,6 +125,7 @@ export class Day {
     private readonly popularity: number;
     private readonly rng: Rng;
     private aboard: Passenger[] = [];
+    private readonly overnight: Overnight[] = [];
     private nextId = 1;
 
     constructor(setup: DaySetup) {
@@ -115,6 +140,7 @@ export class Day {
             tickets: 0, windfall: this.event.cash, accessFee: setup.route.accessFee, stationFees: 0,
             upkeep: dailyUpkeep(setup.train), cleaning: 0, lateFines: 0, compensation: 0,
         };
+        this.wake(setup.overnight ?? []);
         this.sim = this.arrive();
     }
 
@@ -161,7 +187,7 @@ export class Day {
         for (const passenger of this.sim.alighted) {
             this.tally.alighted++;
             this.rate(rateTrip({
-                comfort: passenger.comfort, willingness: passenger.willingness, price: this.price,
+                comfort: passenger.comfort, willingness: passenger.willingness, price: passenger.price,
                 delay: this.arrivalDelay, wronged: passenger.wronged,
             }));
         }
@@ -178,6 +204,7 @@ export class Day {
         }
 
         if (terminus) {
+            for (const passenger of departure.aboard) if (!passenger.stuck && passenger.stopsLeft > 0) this.keepOvernight(passenger);
             this.ledger.cleaning = Math.round(this.tally.boarded * CLEANING_PER_PASSENGER);
             this.done = true;
             return null;
@@ -207,6 +234,7 @@ export class Day {
             eventName: this.eventName,
             ledger: { ...this.ledger },
             tally: { ...this.tally },
+            overnight: [...this.overnight],
             income, costs,
             net: income - costs,
             popularityBefore: this.popularity,
@@ -215,7 +243,43 @@ export class Day {
     }
 
     private fareFor(passenger: Passenger): number {
-        return Math.round(this.price * passenger.stops);
+        return Math.round(passenger.price * passenger.stops);
+    }
+
+    /**
+     * Puts the people from the day before back in their seats, and takes the fare for what they ride today.
+     * Whoever would go past the end of this line too gets off there: nobody stays aboard for two nights.
+     */
+    private wake(people: readonly Overnight[]): void {
+        if (people.length === 0) return;
+        const layout = buildLayout(this.train, null);
+        const furthest = this.route.stations.length - 1;
+        const taken = new Set<number>();
+        for (const person of people) {
+            const spot = seatAt(layout, person);
+            if (spot === -1 || taken.has(spot)) continue;
+            taken.add(spot);
+            const stops = Math.min(person.stops, furthest);
+            const passenger = makePassenger(this.nextId++, stops, person.willingness, person.stepTicks, furthest, person.price);
+            const fare = this.fareFor(passenger);
+            passenger.fare = person.fare + fare;
+            passenger.spot = spot;
+            passenger.comfort = person.comfort;
+            passenger.drowsy = person.drowsy;
+            this.ledger.tickets += fare;
+            this.tally.wokeAboard++;
+            this.aboard.push(passenger);
+        }
+    }
+
+    private keepOvernight(passenger: Passenger): void {
+        const spot = this.sim.layout.spots[passenger.spot];
+        if (!spot) throw new Error("A passenger staying aboard has no place in this train");
+        this.tally.stayedAboard++;
+        this.overnight.push({
+            ...placeOf(this.sim.layout, spot), stops: passenger.stopsLeft, price: passenger.price, fare: passenger.fare,
+            willingness: passenger.willingness, stepTicks: passenger.stepTicks, comfort: passenger.comfort, drowsy: passenger.drowsy,
+        });
     }
 
     private rate(rating: number): void {
@@ -233,8 +297,6 @@ export class Day {
     private arrive(): StationSim {
         const station = this.station;
         this.ledger.stationFees += stationFee(trainLength(this.train));
-        // Everyone gets off at the end of the line, wherever they meant to go
-        if (this.isTerminus) for (const passenger of this.aboard) passenger.stopsLeft = 0;
         const layout = buildLayout(this.train, station.platform, station.waitingMarks);
         return new StationSim(layout, this.aboard, this.isTerminus ? [] : this.crowd(station), this.rng, this.event.walking, station.waitingMarks);
     }
@@ -249,12 +311,13 @@ export class Day {
             const willingness = Math.max(1, randNormal(this.rng, mean, mean * WILLINGNESS_SPREAD));
             let stops = 1;
             while (stops < furthest && this.rng() < RIDE_ON_CHANCE) stops++;
+            const wanted = this.rng() < THROUGH_SHARE ? furthest + randInt(this.rng, 1, THROUGH_STOPS) : stops;
             const stepTicks = Math.round(BASE_STEP_TICKS / randRange(this.rng, 0.8, 1.25));
             if (willingness < this.price) {
                 this.tally.pricedOut++;
                 continue;
             }
-            crowd.push(makePassenger(this.nextId++, stops, willingness, stepTicks, furthest));
+            crowd.push(makePassenger(this.nextId++, wanted, willingness, stepTicks, furthest, this.price));
         }
         return crowd;
     }

@@ -205,9 +205,9 @@ describe("a trip in a bunk", () => {
         for (const item of ["seat", "comfy"] as const) expect(boardOne(item, 9)).toMatchObject({ wanted: 2, stops: 2, stopsLeft: 2 });
     });
 
-    it("never goes past the end of the line", () => {
-        expect(boardOne("bunk", 3)).toMatchObject({ stops: 3, stopsLeft: 3 });
-        expect(boardOne("bunk", 2)).toMatchObject({ stops: 2, stopsLeft: 2 });
+    it("is paid for as far as the line goes, and leaves the rest for the next day", () => {
+        expect(boardOne("bunk", 3)).toMatchObject({ stops: 3, stopsLeft: 2 + EXTRA });
+        expect(boardOne("bunk", 2)).toMatchObject({ stops: 2, stopsLeft: 2 + EXTRA });
     });
 
     it("is lengthened once, however often the passenger gets up to let someone past", () => {

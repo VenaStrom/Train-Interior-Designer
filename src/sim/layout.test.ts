@@ -6,7 +6,7 @@ import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from
 import type { Side } from "./layout";
 import {
     FLOOR_COST, GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X, WALKWAY_COST,
-    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge,
+    buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge, placeOf, seatAt,
 } from "./layout";
 
 type Item = [x: number, y: number, kind: FurnitureKind, facing?: Facing];
@@ -311,6 +311,31 @@ describe("spots", () => {
         const locos = (LOCOS.basic.appeal + LOCOS.cargo.appeal) / 2;
         expect(layout.carComfort[0]).toBeCloseTo(LIGHTING.warm.comfort + locos);
         expect(layout.carSpeed[0]).toBe(LIGHTING.warm.speed);
+    });
+});
+
+describe("a place in a car", () => {
+    it("finds the same seat again after the cars have changed places", () => {
+        const front = carWith(7, "basic", [[0, 5, "seat"], [4, 6, "bunk"]]);
+        const back = carWith(3, "cargo", [[1, 2, "comfy"]]);
+        const before = buildLayout({ locos: ["basic"], cars: [front, back] }, null);
+        const after = buildLayout({ locos: ["basic", "cargo"], cars: [back, front] }, { side: "left", length: 60 });
+        const places = before.spots.map(spot => placeOf(before, spot));
+        expect(places).toEqual([
+            { carId: 7, cell: 5 * TRAIN_WIDTH }, { carId: 7, cell: 6 * TRAIN_WIDTH + 4 }, { carId: 3, cell: 2 * TRAIN_WIDTH + 1 },
+        ]);
+        for (const place of places) {
+            const spot = after.spots[seatAt(after, place)];
+            expect(spot && placeOf(after, spot)).toEqual(place);
+        }
+    });
+
+    it("is nowhere without that car, without the seat, or where there is only room to stand", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[1, 5, "pole"], [4, 5, "seat"]])] }, null);
+        expect(seatAt(layout, { carId: 1, cell: 5 * TRAIN_WIDTH + 4 })).not.toBe(-1);
+        expect(seatAt(layout, { carId: 2, cell: 5 * TRAIN_WIDTH + 4 })).toBe(-1);
+        expect(seatAt(layout, { carId: 1, cell: 5 * TRAIN_WIDTH + 3 })).toBe(-1);
+        expect(seatAt(layout, { carId: 1, cell: 5 * TRAIN_WIDTH })).toBe(-1);
     });
 });
 

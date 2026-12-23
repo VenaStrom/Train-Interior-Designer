@@ -230,6 +230,24 @@ export const buildLayout = (train: Train, platform: Platform | null, marked = fa
     };
 };
 
+/** A cell of a car, said in a way that still holds when the cars change places: the car's id, and where the cell is in `car.cells`. */
+export type Place = { carId: number; cell: number };
+
+/** The place in its car that a spot of the layout is. */
+export const placeOf = (layout: Layout, spot: Spot): Place => {
+    const unit = layout.units.find(each => each.type === "car" && each.index === spot.carIndex);
+    if (unit?.type !== "car") throw new Error("A spot is in no car");
+    return { carId: unit.car.id, cell: (cellY(spot.cell) - unit.offset) * TRAIN_WIDTH + cellX(spot.cell) - TRAIN_X };
+};
+
+/** The index in `layout.spots` of something to sit in at this place, or -1 when there is nothing of the kind there. */
+export const seatAt = (layout: Layout, { carId, cell }: Place): number =>
+    layout.spots.findIndex(spot => {
+        if (spot.kind !== "seat") return false;
+        const place = placeOf(layout, spot);
+        return place.carId === carId && place.cell === cell;
+    });
+
 /** What the workshop shows about one car. */
 export type CarReport = {
     seats: number;

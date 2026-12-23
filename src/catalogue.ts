@@ -38,7 +38,7 @@ export type FurnitureSpec = {
     comfort: number;
     /** How many times slower a passenger gets up from here. Bunks send people to sleep. */
     drowsy: number;
-    /** How many stops further than they came for whoever travels here rides, and pays for. Never past the end of the line. */
+    /** How many stops further than they came for whoever travels here rides, and pays for. What the line is too short for is ridden the next day. */
     extraStops: number;
     note: string;
 };

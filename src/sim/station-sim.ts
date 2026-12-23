@@ -47,16 +47,19 @@ export type Passenger = {
     heading: Facing;
     /** Index of their place in the layout's spots, or -1. */
     spot: number;
-    /** Stations still to pass before theirs. At 0 they want off here. */
+    /** Stations still to pass before theirs. At 0 they want off here. More than the line has left when they are staying aboard overnight. */
     stopsLeft: number;
-    /** Stops they came to the station to travel. */
+    /** Stops they came to the station to travel. May be more than the line has. */
     wanted: number;
     /** Stops from where they board to the end of the line. */
     furthest: number;
-    /** Stops they bought a ticket for: the ones they wanted, and more if their place makes them stay on. */
+    /** Stops they ride and pay for today: the ones they wanted, and more if their place makes them stay on, but none past the end of the line. */
     stops: number;
     /** Most they would pay per stop. */
     willingness: number;
+    /** What they pay per stop: the ticket price on the day they boarded. */
+    price: number;
+    /** All they have paid so far. */
     fare: number;
     /** Ticks they take per cell. */
     stepTicks: number;
@@ -73,9 +76,9 @@ export type Passenger = {
     blockedTicks: number;
 };
 
-export const makePassenger = (id: number, stops: number, willingness: number, stepTicks: number, furthest = stops): Passenger => ({
+export const makePassenger = (id: number, stops: number, willingness: number, stepTicks: number, furthest = stops, price = 0): Passenger => ({
     id, state: "boarding", cell: -1, fromCell: -1, moveStart: 0, moveEnd: 0, heading: "forward", spot: -1,
-    stopsLeft: stops, wanted: stops, furthest, stops, willingness, fare: 0, stepTicks, comfort: 0, drowsy: 1,
+    stopsLeft: stops, wanted: stops, furthest, stops: Math.min(stops, furthest), willingness, price, fare: 0, stepTicks, comfort: 0, drowsy: 1,
     aboard: false, stuck: false, wronged: false, blockedTicks: 0,
 });
 
@@ -297,10 +300,10 @@ export class StationSim {
         passenger.state = "boarding";
         passenger.comfort = spot.comfort + (this.layout.carComfort[spot.carIndex] ?? 0);
         passenger.drowsy = spot.drowsy;
-        // Counted from what they wanted and not from what they have, so taking a place twice does not lengthen the trip twice
-        const stops = Math.min(passenger.furthest, passenger.wanted + spot.extraStops);
-        passenger.stopsLeft += stops - passenger.stops;
-        passenger.stops = stops;
+        const trip = passenger.wanted + spot.extraStops;
+        passenger.stops = Math.min(passenger.furthest, trip);
+        // Nobody stands through the night, so without something to sit in the trip ends where the line does
+        passenger.stopsLeft = spot.kind === "seat" ? trip : passenger.stops;
         return true;
     }
 

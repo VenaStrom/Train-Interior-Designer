@@ -1,7 +1,7 @@
 import type { CarKind, FurnitureKind, LightingKind, LocoKind } from "./catalogue";
 import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "./catalogue";
 import { Day } from "./day";
-import type { DaySummary } from "./day";
+import type { DaySummary, Overnight } from "./day";
 import { MAX_PRICE, MIN_PRICE, START_MONEY, START_POPULARITY, START_PRICE } from "./economy";
 import { clamp, makeRng, mixSeed } from "./rng";
 import type { DayEvent, Route } from "./route";
@@ -10,7 +10,7 @@ import type { Car, Facing, Train } from "./train";
 import { FACINGS, TRAIN_WIDTH, canBuild, carResale, cellAt, facingAt, locoResale, makeCar, starterTrain, turned } from "./train";
 
 /** Bumped whenever a saved run from before would no longer load as it is. */
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const SAVE_KEY = "train-rogue-run";
 
 export const MAX_CARS = 8;
@@ -31,6 +31,8 @@ export type RunState = {
     nextCarId: number;
     /** Which of the day's offered routes is picked. */
     routeChoice: number;
+    /** The people who stayed in their seats when the last day's line ended. They ride on with the next one. */
+    overnight: Overnight[];
 };
 
 export const newRun = (seed: number): RunState => ({
@@ -43,6 +45,7 @@ export const newRun = (seed: number): RunState => ({
     train: starterTrain(),
     nextCarId: 2,
     routeChoice: 0,
+    overnight: [],
 });
 
 export const dateOf = (month: number): string => "Year " + (Math.floor(month / 12) + 1) + ", month " + (month % 12 + 1);
@@ -71,6 +74,7 @@ export const startDay = (run: RunState): Day => {
         route,
         event: offers.event,
         rng: makeRng(mixSeed(run.seed, run.month, 2)),
+        overnight: run.overnight,
     });
 };
 
@@ -79,6 +83,7 @@ export const finishDay = (run: RunState, summary: DaySummary): void => {
     run.popularity = summary.popularityAfter;
     run.month++;
     run.routeChoice = 0;
+    run.overnight = summary.overnight;
 };
 
 /** The run ends when a day leaves the owner in debt. */
@@ -205,6 +210,14 @@ const isCar = (value: unknown): value is Car => {
     return Array.isArray(car.facing) && car.facing.length === car.cells.length && car.facing.every(facing => isOneOf(FACINGS, facing));
 };
 
+const isOvernight = (value: unknown): value is Overnight => {
+    if (typeof value !== "object" || value === null) return false;
+    const { carId, cell, stops, price, fare, willingness, stepTicks, comfort, drowsy } = value as Partial<Overnight>;
+    if (![carId, cell, stops, price, fare, willingness, stepTicks, comfort, drowsy].every(n => typeof n === "number" && Number.isFinite(n))) return false;
+    // Someone with no way to go would want off before the doors have opened, and nobody walks a cell in no time
+    return Number.isInteger(stops) && Number(stops) >= 1 && Number(stepTicks) >= 1 && Number(willingness) > 0 && Number(drowsy) > 0;
+};
+
 /** Saves from version 1 had no facings. Everything in them faced forward, so that is what they are given. */
 const faceForward = (train: unknown): void => {
     const cars: unknown = (train as Partial<Train> | undefined)?.cars;
@@ -229,6 +242,11 @@ export const loadRun = (store: Store): RunState | null => {
     const run = data as Partial<RunState>;
     if (run.version === 1) {
         faceForward(run.train);
+        run.version = 2;
+    }
+    if (run.version === 2) {
+        // Everyone got off at the end of the line then
+        run.overnight = [];
         run.version = SAVE_VERSION;
     }
     const numbers = [run.seed, run.month, run.money, run.popularity, run.price, run.nextCarId, run.routeChoice];
@@ -237,5 +255,6 @@ export const loadRun = (store: Store): RunState | null => {
     if (!train || !Array.isArray(train.locos) || !Array.isArray(train.cars)) return null;
     if (train.locos.length === 0 || train.cars.length === 0) return null;
     if (!train.locos.every(kind => isOneOf(LOCO_KINDS, kind)) || !train.cars.every(isCar)) return null;
+    if (!Array.isArray(run.overnight) || !run.overnight.every(isOvernight)) return null;
     return run as RunState;
 };

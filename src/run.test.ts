@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { CARS, FURNITURE, LIGHTING, LOCOS } from "./catalogue";
 import { START_MONEY } from "./economy";
-import type { Store } from "./run";
+import type { Overnight } from "./day";
+import type { RunState, Store } from "./run";
 import {
     MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, loadRun, moveCar, newRun,
     offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay, turnFurniture,
 } from "./run";
-import { facingAt } from "./train";
+import { placeOf } from "./sim/layout";
+import { TRAIN_WIDTH, facingAt } from "./train";
 
 const memoryStore = (): Store & { data: Map<string, string> } => {
     const data = new Map<string, string>();
@@ -17,6 +19,21 @@ const memoryStore = (): Store & { data: Map<string, string> } => {
         removeItem: key => { data.delete(key); },
     };
 };
+
+/** Plays the coming day to its end, waiting for everyone at every stop, and books it. */
+const playDay = (run: RunState): void => {
+    const day = startDay(run);
+    for (let guard = 0; !day.done && guard < 200000; guard++) {
+        if (day.sim.settledDown) day.depart();
+        else day.step();
+    }
+    expect(day.done).toBe(true);
+    finishDay(run, day.summary());
+};
+
+/** Someone aboard overnight in the first seat of the starter train. */
+const sleeper = (changes: Partial<Overnight> = {}): Overnight =>
+    ({ carId: 1, cell: 3 * TRAIN_WIDTH, stops: 2, price: 8, fare: 24, willingness: 12, stepTicks: 4, comfort: 0.1, drowsy: 1, ...changes });
 
 describe("a new run", () => {
     it("starts with the starter train and the starting money", () => {
@@ -165,6 +182,31 @@ describe("a day of the run", () => {
         expect(run.month).toBe(1);
     });
 
+    it("keeps whoever stays aboard, in their seats, for the next day and no longer", () => {
+        let carried = 0;
+        for (const seed of [1, 2, 3, 4]) {
+            const run = newRun(seed);
+            run.money = 5000;
+            buyCar(run, "cargo");
+            for (let y = 0; y < CARS.cargo.length; y++) placeFurniture(run, 1, 0, y, "bunk");
+            playDay(run);
+            const aboard = run.overnight;
+            carried += aboard.length;
+            // The cars may change places in between
+            moveCar(run, 1, -1);
+            const day = startDay(run);
+            expect(day.tally.wokeAboard).toBe(aboard.length);
+            expect(day.sim.passengers.filter(p => p.aboard).map(p => {
+                const spot = day.sim.layout.spots[p.spot];
+                return spot && { ...placeOf(day.sim.layout, spot), price: p.price };
+            })).toEqual(aboard.map(({ carId, cell, price }) => ({ carId, cell, price })));
+            setPrice(run, 9);
+            playDay(run);
+            expect(run.overnight.every(({ price }) => price === 9)).toBe(true);
+        }
+        expect(carried).toBeGreaterThan(0);
+    });
+
     it("is bankrupt only below zero", () => {
         const run = newRun(3);
         run.money = 0;
@@ -183,6 +225,7 @@ describe("saving", () => {
         placeFurniture(run, 1, 1, 1, "bunk", "right");
         placeFurniture(run, 1, 2, 5, "walkway");
         setLighting(run, 1, "cold");
+        run.overnight = [sleeper()];
         saveRun(store, run);
         expect(loadRun(store)).toEqual(run);
     });
@@ -203,7 +246,7 @@ describe("saving", () => {
         store.setItem(key, "{not json");
         expect(loadRun(store)).toBeNull();
 
-        store.setItem(key, text.replace('"version":2', '"version":0'));
+        store.setItem(key, text.replace('"version":3', '"version":0'));
         expect(loadRun(store)).toBeNull();
 
         store.setItem(key, text.replace('"seat"', '"throne"'));
@@ -213,13 +256,41 @@ describe("saving", () => {
         expect(loadRun(store)).toBeNull();
     });
 
+    it("treats a save with someone aboard who makes no sense as no save", () => {
+        const store = memoryStore();
+        const load = (overnight: unknown): RunState | null => {
+            saveRun(store, { ...newRun(9), overnight: overnight as Overnight[] });
+            return loadRun(store);
+        };
+        expect(load([sleeper()])).not.toBeNull();
+        expect(load([sleeper({ stops: 0 })])).toBeNull();
+        expect(load([sleeper({ stepTicks: 0 })])).toBeNull();
+        expect(load([{ ...sleeper(), willingness: "plenty" }])).toBeNull();
+        expect(load([null])).toBeNull();
+        expect(load("nobody")).toBeNull();
+        expect(load(undefined)).toBeNull();
+    });
+
+    it("brings a save from before anyone stayed aboard up to date", () => {
+        const store = memoryStore();
+        const run = newRun(9);
+        saveRun(store, run);
+        const [key, text] = [...store.data.entries()][0] ?? ["", ""];
+        const old = JSON.parse(text) as Partial<RunState>;
+        old.version = 2;
+        delete old.overnight;
+        store.setItem(key, JSON.stringify(old));
+        expect(loadRun(store)).toEqual(run);
+    });
+
     it("brings a save from before furniture had a facing up to date", () => {
         const store = memoryStore();
         const run = newRun(9);
         saveRun(store, run);
         const [key, text] = [...store.data.entries()][0] ?? ["", ""];
-        const old = JSON.parse(text) as { version: number; train: { cars: { facing?: unknown }[] } };
+        const old = JSON.parse(text) as { version: number; overnight?: unknown; train: { cars: { facing?: unknown }[] } };
         old.version = 1;
+        delete old.overnight;
         for (const car of old.train.cars) delete car.facing;
         store.setItem(key, JSON.stringify(old));
         expect(loadRun(store)).toEqual(run);
