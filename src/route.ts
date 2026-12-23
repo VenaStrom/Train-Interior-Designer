@@ -45,7 +45,7 @@ type RouteSpec = {
 const ROUTES: Record<RouteKind, RouteSpec> = {
     commuter: {
         label: "commuter line", blurb: "Big crowds, short platforms, short stops. Pays little per head.",
-        stops: [6, 7], crowd: [22, 40], platform: [21, 34], dwell: [28, 36], leg: [80, 140], accessFee: 60, fareScale: 0.85,
+        stops: [6, 7], crowd: [18, 32], platform: [21, 34], dwell: [28, 36], leg: [80, 140], accessFee: 80, fareScale: 0.75,
     },
     regional: {
         label: "regional line", blurb: "A bit of everything.",
@@ -53,11 +53,11 @@ const ROUTES: Record<RouteKind, RouteSpec> = {
     },
     scenic: {
         label: "scenic line", blurb: "Few passengers who pay well. Tiny halts, unhurried stops.",
-        stops: [4, 4], crowd: [6, 12], platform: [21, 30], dwell: [50, 65], leg: [240, 380], accessFee: 80, fareScale: 1.5,
+        stops: [4, 4], crowd: [6, 12], platform: [21, 30], dwell: [50, 65], leg: [240, 380], accessFee: 80, fareScale: 2,
     },
     express: {
         label: "express", blurb: "Long platforms and long legs. A weak engine falls far behind.",
-        stops: [4, 5], crowd: [25, 45], platform: [45, 80], dwell: [40, 50], leg: [380, 560], accessFee: 180, fareScale: 1.25,
+        stops: [4, 5], crowd: [22, 40], platform: [45, 80], dwell: [40, 50], leg: [380, 560], accessFee: 240, fareScale: 1.25,
     },
 };
 

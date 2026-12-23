@@ -93,7 +93,7 @@ describe("money in the train", () => {
     });
 
     it("charges upkeep for every vehicle", () => {
-        expect(dailyUpkeep(trainOf(["basic", "cargo"], "subway", "cargo"))).toBe(40 + 55 + 25 + 15);
+        expect(dailyUpkeep(trainOf(["basic", "cargo"], "subway", "cargo"))).toBe(LOCOS.basic.upkeep + LOCOS.cargo.upkeep + CARS.subway.upkeep + CARS.cargo.upkeep);
     });
 });
 

@@ -61,8 +61,8 @@ export type CarSpec = {
 };
 
 export const CARS: Record<CarKind, CarSpec> = {
-    basic: { name: "Basic car", length: 12, doorRows: [2, 9], passthrough: true, price: 600, weight: 30, appeal: 0, upkeep: 20, note: "All-rounder." },
-    subway: { name: "Subway car", length: 12, doorRows: [1, 4, 7, 10], passthrough: true, price: 900, weight: 30, appeal: -0.05, upkeep: 25, note: "Four door pairs, but they eat floor." },
+    basic: { name: "Basic car", length: 12, doorRows: [2, 9], passthrough: true, price: 600, weight: 30, appeal: 0, upkeep: 30, note: "All-rounder." },
+    subway: { name: "Subway car", length: 12, doorRows: [1, 4, 7, 10], passthrough: true, price: 900, weight: 30, appeal: -0.05, upkeep: 35, note: "Four door pairs, but they eat floor." },
     cargo: { name: "Cargo car", length: 16, doorRows: [8], passthrough: false, price: 350, weight: 40, appeal: -0.2, upkeep: 15, note: "Huge and cheap. One door, no way through." },
 };
 
@@ -83,8 +83,8 @@ export type LocoSpec = {
 };
 
 export const LOCOS: Record<LocoKind, LocoSpec> = {
-    basic: { name: "Basic loco", length: 8, power: 100, stacking: 0.8, price: 800, appeal: 0, upkeep: 40, note: "All-rounder. Stacks at 0.8x." },
-    cargo: { name: "Cargo loco", length: 9, power: 180, stacking: 1.5, price: 900, appeal: -0.05, upkeep: 55, note: "Power over looks. Stacks at 1.5x." },
+    basic: { name: "Basic loco", length: 8, power: 100, stacking: 0.8, price: 800, appeal: 0, upkeep: 90, note: "All-rounder. Stacks at 0.8x." },
+    cargo: { name: "Cargo loco", length: 9, power: 180, stacking: 1.5, price: 900, appeal: -0.05, upkeep: 110, note: "Power over looks. Stacks at 1.5x." },
 };
 
 export const LIGHTING_KINDS = ["neutral", "warm", "cold"] as const;

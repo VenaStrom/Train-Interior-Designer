@@ -11,7 +11,7 @@ export const BASE_WILLINGNESS = 10;
 /** How far apart passengers are in what they will pay, as a share of the average. */
 export const WILLINGNESS_SPREAD = 0.3;
 
-export const CLEANING_PER_PASSENGER = 0.5;
+export const CLEANING_PER_PASSENGER = 1;
 /** Seconds late that nobody minds. */
 export const LATE_GRACE = 15;
 export const LATE_FINE_PER_SECOND = 0.3;
@@ -27,7 +27,7 @@ const POPULARITY_DECAY = 0.03;
 export const LEFT_BEHIND_RATING = 0.2;
 
 /** Charged at every stop. A longer train takes up more of the station. */
-export const stationFee = (trainLength: number): number => Math.round(15 + 0.8 * trainLength);
+export const stationFee = (trainLength: number): number => Math.round(20 + 1.2 * trainLength);
 
 /** Charged on arriving `delay` seconds behind the timetable. */
 export const lateFine = (delay: number, scale: number): number =>
