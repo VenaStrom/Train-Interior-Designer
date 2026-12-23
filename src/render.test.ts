@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "./render";
-import { ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
+import { ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, scrollView, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
 import { buildLayout, cellOf } from "./sim/layout";
 import type { Facing } from "./train";
 import { FACINGS, STEP, starterTrain, turned } from "./train";
@@ -28,6 +28,12 @@ describe("the view", () => {
                 expect(toGrid(view, x + 1, y + 1)).toEqual([gridX, gridY]);
                 expect(toGrid(view, x + view.cell - 1, y + view.cell - 1)).toEqual([gridX, gridY]);
             }
+        }
+    });
+
+    it("scrolls like a page, the picture going the other way, turned or not", () => {
+        for (const view of views) {
+            expect(scrollView(view, 10, -4)).toEqual({ ...view, x: view.x - 10, y: view.y + 4 });
         }
     });
 

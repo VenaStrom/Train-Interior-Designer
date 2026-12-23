@@ -39,6 +39,9 @@ export type View = {
     sideways: boolean;
 };
 
+/** The view after scrolling by an amount of pixels: like a page, the picture goes the other way. */
+export const scrollView = (view: View, deltaX: number, deltaY: number): View => ({ ...view, x: view.x - deltaX, y: view.y - deltaY });
+
 /** The canvas position of a cell's top left corner. Takes fractions, for people between two cells. */
 export const toCanvas = (view: View, gridX: number, gridY: number): [x: number, y: number] => view.sideways
     // Turned so the front points left, which puts the train's left side at the bottom

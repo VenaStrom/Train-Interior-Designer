@@ -57,7 +57,14 @@ export const clock = (seconds: number): string => {
     return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
 };
 
-/** Wheel travel that zooms one step. A notch of a mouse wheel is about 100. */
+/** What the numbers of a wheel event count, as its deltaMode gives it. Anything else is pixels. */
+const DELTA_LINES = 1;
+const DELTA_PAGES = 2;
+/** Pixels that a line and a page of wheel travel are taken as. A notch of a mouse wheel is usually three lines. */
+const LINE_PIXELS = 40;
+const PAGE_PIXELS = 800;
+
+/** Wheel travel that zooms one step, in pixels. A notch of a mouse wheel is about 100. */
 const WHEEL_PER_STEP = 60;
 /**
  * The same for a pinch on a touchpad. The browser hands a pinch over as wheel events with ctrl held,
@@ -73,12 +80,44 @@ const PINCH_PER_STEP = 20;
 export const wheelSteps = (): ((event: WheelEvent) => number) => {
     let travel = 0;
     return (event): number => {
-        if (Math.sign(event.deltaY) !== Math.sign(travel)) travel = 0;
-        travel += event.deltaY;
+        // The mode is read before the travel on purpose, see wheelMeaning
+        const mode = event.deltaMode;
+        const deltaY = event.deltaY * (mode === DELTA_LINES ? LINE_PIXELS : mode === DELTA_PAGES ? PAGE_PIXELS : 1);
+        if (Math.sign(deltaY) !== Math.sign(travel)) travel = 0;
+        travel += deltaY;
         if (Math.abs(travel) < (event.ctrlKey ? PINCH_PER_STEP : WHEEL_PER_STEP)) return 0;
         const direction = -Math.sign(travel);
         travel = 0;
         return direction;
+    };
+};
+
+/** The least a mouse wheel sends for a notch, in pixels, in browsers that report it so. They send 100 or 120, less on a zoomed page. */
+const NOTCH_PIXELS = 50;
+/** Milliseconds without a wheel event after which the fingers count as lifted off the touchpad. */
+const PAN_GAP = 200;
+
+/**
+ * Tells what a wheel event asks for where the wheel zooms: "pan" for two fingers on a touchpad, "zoom" for a mouse
+ * wheel or a pinch. Nothing in the event names the device, so it is worked out:
+ *
+ * - A pinch arrives with ctrl held.
+ * - Firefox counts a mouse wheel in lines and a touchpad in pixels, so lines are always a mouse wheel.
+ * - Other browsers count both in pixels. There a wheel sends whole notches with nothing sideways, and a touchpad
+ *   starts with small amounts. A quick swipe grows as large as a notch, so once two fingers are panning they go on
+ *   panning until they rest.
+ */
+export const wheelMeaning = (): ((event: WheelEvent) => "zoom" | "pan") => {
+    let lastPan = -Infinity;
+    return (event): "zoom" | "pan" => {
+        // The mode has to be read before deltaX and deltaY. A browser may turn lines into pixels for a page that
+        // reads the travel without having asked for its unit, and then a mouse wheel looks like a touchpad
+        const mode = event.deltaMode;
+        if (event.ctrlKey || mode === DELTA_LINES || mode === DELTA_PAGES) return "zoom";
+        const isNotch = event.deltaX === 0 && Math.abs(event.deltaY) >= NOTCH_PIXELS;
+        if (isNotch && event.timeStamp - lastPan > PAN_GAP) return "zoom";
+        lastPan = event.timeStamp;
+        return "pan";
     };
 };
 

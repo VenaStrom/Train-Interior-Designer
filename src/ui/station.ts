@@ -2,11 +2,11 @@ import { COLOURS } from "../colours";
 import type { Leg } from "../day";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { drawLayout, drawPassengers, fitView, zoomFrom } from "../render";
+import { drawLayout, drawPassengers, fitView, scrollView, zoomFrom } from "../render";
 import type { RunState } from "../run";
 import { startDay } from "../run";
 import { TICKS_PER_SECOND } from "../sim/station-sim";
-import { button, clock, el, money, percent, sizeCanvas, wheelSteps } from "./dom";
+import { button, clock, el, money, percent, sizeCanvas, wheelMeaning, wheelSteps } from "./dom";
 
 export type StationOptions = {
     /** Ticks to run before the first frame, for looking at a busy platform straight away. */
@@ -48,6 +48,7 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
     let view: View | null = null;
     let dragging = false;
     const stepsOf = wheelSteps();
+    const meaningOf = wheelMeaning();
 
     const top = el("header", { class: "bar" });
     const stats = el("header", { class: "bar" });
@@ -122,8 +123,8 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
             }),
             button("turn view", () => { sideways = !sideways; fit(); }, { title: "R" }),
             button("fit", fit, { title: "F" }),
-            button("-", () => zoom(-1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom out. Also the - key, the wheel, or a pinch." }),
-            button("+", () => zoom(1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom in. Also the + key, the wheel, or a pinch." }),
+            button("-", () => zoom(-1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom out. Also the - key, a mouse wheel, or a pinch." }),
+            button("+", () => zoom(1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom in. Also the + key, a mouse wheel, or a pinch." }),
             el("span", { class: "legend" }, LEGEND.flatMap(([colour, label]) => {
                 const swatch = el("i");
                 swatch.style.backgroundColor = colour;
@@ -193,6 +194,11 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
     const onWheel = (event: WheelEvent): void => {
         if (!view) return;
         event.preventDefault();
+        // Asked before anything else is read from the event, because it has to see the unit of the travel first
+        if (meaningOf(event) === "pan") {
+            view = scrollView(view, event.deltaX, event.deltaY);
+            return;
+        }
         const box = canvas.getBoundingClientRect();
         const x = event.clientX - box.left;
         const y = event.clientY - box.top;
