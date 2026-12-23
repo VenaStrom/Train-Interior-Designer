@@ -33,6 +33,7 @@ Nothing queued. Pull from the backlog.
 - **The line picker draws its stations.** One picture per station so they can be counted at a glance, with the platform drawn to
   its length and maybe colour coded, and the station building coloured to mark things like guards. *(from notes.md)*
 - **Passengers face the way they walk, with a walk cycle**, and face the way their seat does once sitting. *(from notes.md)*
+- **Ctrl+Z in the workshop.** *(from notes.md)*
 - **Rising costs or another clock.** Once a run is stable nothing ends it.
 - **Show what helps a seat while placing the seat.** Placing a table rings the seats it helps; placing a seat does not yet ring the tables that help it.
 - **Two-finger scroll in the station pans instead of zooming.** The game cannot tell it from a mouse wheel yet.
@@ -44,7 +45,7 @@ Nothing queued. Pull from the backlog.
 - Leaving a station early is never worth it.
 - Someone who cannot reach a door is paid compensation at every stop they miss, and is not counted as off at the terminus.
 - Someone carried past their stop vanishes and frees their seat.
-- The late fine went up to 1 a second without the playthroughs being run again. Nor have they been run since seats got backs and tables stopped blocking.
+- The late fine went up to 1 a second without the playthroughs being run again. Nor have they been run since seats got backs, tables stopped blocking and flower pots got a reach.
 - No test notices if boarders stop waiting for people getting off.
 
 ### Content from the design document
@@ -62,8 +63,9 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Flower pots have a reach**: two cells in every direction inside their own car, not the whole car. Hovering one outlines the reach and rings the seats in it.
 - **Tables can be climbed across**, five times slower than open floor, so a comfy seat facing one can be got into. Seats beside a table keep the bonus.
-- **What a piece does good to shows on hover**: green rings on the seats a table helps, on the floor a pole turns into standing room, and on every seat in the car for a flower pot. Fainter where it only would help, or where a pot is one too many to count.
+- **What a piece does good to shows on hover**: green rings on the seats a table helps, on the floor a pole turns into standing room, and on the seats a flower pot reaches. Fainter where it only would help, or where a pot is one too many to count.
 - **Solid edges show in the workshop**: red on the piece under the cursor, fainter on the eight around it.
 - **Comfy seats have solid arm rests**, so the only way in is from the front. Bunk ends stay open: you can squeeze by.
 - **A collision map for furniture**: each piece lists its solid edges in the catalogue, and a bunk is closed on the side away from its ladder.
