@@ -1,3 +1,8 @@
 - tiles for walkways that passengers pathfind more on to avoid climbing over seats.
 - seat rotations?
 - something making passengers wait to the side for people to get off. maybe a purchase for the next station run that adds guards or something to the train like a sign. i think the best solution is for it to be a station attribute, waiting symbols on the ground by the doors. this will be an improvement in stop time.
+- passengers in bunks travel more stations
+- passengers can sit between stations, seeing them in the workshop and therefore blocking the deletion of that seat. then they'll pick a station in the next station run and travel there.
+- stations in the line picker should be represented by sprites, so you easily can count the stations and the platform length can also be drawn. maybe also color coded platform. the station building sprite can be color coded in order mark things like guards or whathaveyou.
+- passenger directions so they don't hover to their destination. and walk cycle
+- ctrl+z in workshop
