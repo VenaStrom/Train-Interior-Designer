@@ -5,7 +5,9 @@ import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "..
 import type { Game } from "../game";
 import { carTaken, helpedBy, helpersOf, reachOf, seatTaken, walledAround } from "../hints";
 import type { View } from "../render";
-import { ART_CELL, drawBoost, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
+import {
+    ART_CELL, drawBoost, drawFigures, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, sleepingFigures, toCanvas, toGrid, unitLabel, zoomFrom,
+} from "../render";
 import type { Route } from "../route";
 import { markedStops } from "../route";
 import type { RunState } from "../run";
@@ -95,6 +97,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         ctx.fillStyle = COLOURS.background;
         ctx.fillRect(0, 0, width, height);
         drawLayout(ctx, now, layout, { selectedUnit: selected, markers: markers() });
+        drawFigures(ctx, now, sleepingFigures(layout, run.overnight), 0);
 
         const unit = hover ? layout.units[hover.unit] : undefined;
         if (hover && unit?.type === "car") {
@@ -302,6 +305,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             heading("Train"),
             el("div", { class: "flow" }, [
                 row("places", seats + " seats, " + standing + " standing"),
+                row("aboard overnight", String(run.overnight.length)),
                 ...(cutOff > 0 ? [row("cut off from every door", String(cutOff), "bad")] : []),
                 row("length", length + " rows"),
                 row("power / weight", Math.round(powerOf(run.train.locos) * (offers.event?.power ?? 1)) + " / " + weightOf(run.train)),

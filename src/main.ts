@@ -11,6 +11,7 @@ if (!root) throw new Error("The page has no #app to draw in");
 /**
  * Ways straight into a screen, for looking at one without playing up to it:
  * ?demo=workshop, ?demo=station&skip=200&upright, ?demo=summary, each with an optional &seed=.
+ * ?demo=morning plays a day and opens the workshop on the morning after, with whoever stayed aboard in their seats.
  * ?demo=parts opens the workshop on a train with every part in it, and &parts puts that train into the others.
  */
 const params = new URLSearchParams(window.location.search);
@@ -52,13 +53,14 @@ if (demo) {
     if (demo === "parts" || params.has("parts")) useShowcase(seed);
     else game.begin(seed);
     if (demo === "station") game.station({ skip: Number(params.get("skip") ?? 0), upright: params.has("upright") });
-    else if (demo === "summary" && game.run) {
+    else if ((demo === "summary" || demo === "morning") && game.run) {
         const day = startDay(game.run);
         for (let guard = 0; !day.done && guard < 500000; guard++) {
             if (day.sim.settledDown) day.depart();
             else day.step();
         }
         game.summary(day.summary());
+        if (demo === "morning") game.workshop();
     }
 }
 else game.menu();

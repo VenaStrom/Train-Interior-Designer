@@ -1,8 +1,8 @@
 import type { FurnitureKind } from "./catalogue";
 import { CARS, FURNITURE, LOCOS } from "./catalogue";
 import { COLOURS, FLOOR_TINT } from "./colours";
-import type { Layout, TileKind } from "./sim/layout";
-import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge } from "./sim/layout";
+import type { Layout, Place, TileKind } from "./sim/layout";
+import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge, seatAt } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
 import type { Facing, Unit } from "./train";
@@ -289,7 +289,19 @@ const PASSENGER_COLOUR = {
     gone: COLOURS.leaving,
 } as const;
 
-const colourOf = (passenger: Passenger): string => passenger.stuck ? COLOURS.stuck : PASSENGER_COLOUR[passenger.state];
+/** As much of a passenger as it takes to draw one. */
+export type Figure = Pick<Passenger, "state" | "stuck" | "cell" | "fromCell" | "moveStart" | "moveEnd" | "heading">;
+
+/** The people aboard overnight as figures to draw: each still in their seat and turned the way it faces. */
+export const sleepingFigures = (layout: Layout, overnight: readonly Place[]): Figure[] =>
+    overnight.flatMap((place): Figure[] => {
+        const spot = layout.spots[seatAt(layout, place)];
+        if (!spot) return [];
+        const { cell } = spot;
+        return [{ state: "settled", stuck: false, cell, fromCell: cell, moveStart: 0, moveEnd: 0, heading: layout.facing[cell] ?? "forward" }];
+    });
+
+const colourOf = (passenger: Figure): string => passenger.stuck ? COLOURS.stuck : PASSENGER_COLOUR[passenger.state];
 
 export type PassengerFrame = "passenger" | "passenger-walk-1" | "passenger-walk-2";
 
@@ -324,9 +336,9 @@ const drawNose = (ctx: CanvasRenderingContext2D, view: View, turns: number, cent
     ctx.fill();
 };
 
-/** Draws everyone in the station. `tick` may be a fraction, so steps slide instead of jumping. */
-export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: StationSim, tick: number): void => {
-    for (const passenger of sim.passengers) {
+/** Draws people where they are at a tick, which may be a fraction, so steps slide instead of jumping. */
+export const drawFigures = (ctx: CanvasRenderingContext2D, view: View, figures: readonly Figure[], tick: number): void => {
+    for (const passenger of figures) {
         if (passenger.state === "gone") continue;
         const span = passenger.moveEnd - passenger.moveStart;
         const progress = span <= 0 ? 1 : Math.min(1, Math.max(0, (tick - passenger.moveStart) / span));
@@ -347,6 +359,9 @@ export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: S
         else drawNose(ctx, view, turns, centreX, centreY);
     }
 };
+
+/** Draws everyone in the station. */
+export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: StationSim, tick: number): void => drawFigures(ctx, view, sim.passengers, tick);
 
 /** The unit and the cell inside it under a grid position, for clicks in the workshop. */
 export const pickUnit = (layout: Layout, gridX: number, gridY: number): { unit: number; x: number; y: number } | null => {

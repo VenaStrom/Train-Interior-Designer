@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "./render";
-import { ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, scrollView, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
-import { buildLayout, cellOf } from "./sim/layout";
+import {
+    ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, scrollView, sleepingFigures, snapCell, toCanvas, toGrid, zoomFrom,
+} from "./render";
+import { TRAIN_X, buildLayout, cellOf } from "./sim/layout";
 import type { Facing } from "./train";
-import { FACINGS, STEP, starterTrain, turned } from "./train";
+import { FACINGS, STEP, TRAIN_WIDTH, starterTrain, turned } from "./train";
 
 describe("zoomFrom", () => {
     it("moves one step at a time and stops at both ends", () => {
@@ -82,6 +84,24 @@ describe("how a passenger is drawn", () => {
                 expect([toX - fromX, toY - fromY]).toEqual([x, y]);
             }
         }
+    });
+});
+
+describe("people aboard overnight", () => {
+    it("are drawn in their places, at rest and turned the way the seat faces", () => {
+        const train = starterTrain();
+        train.cars[0]?.facing.fill("left", 4 * TRAIN_WIDTH, 5 * TRAIN_WIDTH);
+        const places = [{ carId: 1, cell: 3 * TRAIN_WIDTH }, { carId: 1, cell: 4 * TRAIN_WIDTH + 3 }];
+        const figures = sleepingFigures(buildLayout(train, null), places);
+        // The car starts nine rows down, behind the locomotive
+        expect(figures.map(({ cell, heading, state }) => [cell, heading, state])).toEqual([
+            [cellOf(TRAIN_X, 12), "forward", "settled"], [cellOf(TRAIN_X + 3, 13), "left", "settled"],
+        ]);
+        for (const figure of figures) expect(passengerLook(figure, 0, () => true).frame).toBe("passenger");
+    });
+
+    it("are not drawn where there is no seat for them", () => {
+        expect(sleepingFigures(buildLayout(starterTrain(), null), [{ carId: 1, cell: 0 }, { carId: 2, cell: 3 * TRAIN_WIDTH }])).toEqual([]);
     });
 });
 

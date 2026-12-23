@@ -21,12 +21,13 @@ until a day ends with the money below zero. The run is saved in the browser afte
 
 What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), seven pieces of furniture,
 lighting, the ticket price, popularity, lateness and fines, short platforms and walking through to another car,
-daily events, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
+daily events, passengers who stay in their seats overnight when the line ends before their trip does, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
 challenges, and the other cars and locomotives.
 
 The art is placeholder: 16-pixel tiles with letters on them, one PNG per picture in `assets/art/`. [ART.md](ART.md) lists them; paint over a file and reload.
 `yarn balance` plays twelve days with a handful of simple strategies and prints how each fares, for checking a change to the numbers.
 `?demo=workshop`, `?demo=station&skip=200` and `?demo=summary` open a screen directly with a throwaway run that leaves the saved one alone.
+`?demo=morning` plays a day first and opens the workshop on the morning after, with the people who stayed aboard in their seats.
 `?demo=parts` opens the workshop on a train with every part in it, to see all the art in place, and `?demo=station&parts` puts that train at a platform.
 
 ## The design
