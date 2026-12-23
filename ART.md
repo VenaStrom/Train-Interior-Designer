@@ -87,6 +87,14 @@ delete the two files to see it that way.
 The game draws a disc under each person in the colour of what they are doing (yellow boarding, red getting off,
 white in place, grey leaving, pink cannot get off). Leave a pixel or two of transparent space around the figure so its rim shows.
 
+### The line picker
+
+| File | Pixels | Placeholder | What it is |
+|---|---|---|---|
+| `station.png` | 16 x 16 | red-brown roof, letter S | A station building, transparent background. One stands at every stop on the route cards in the workshop, always this way up and at this exact size, on a dark card. Small coloured squares can appear to its right for what is special about a station, so nothing has to be left clear inside the picture |
+
+The track, the platforms and the train beside it are plain bars drawn by the game.
+
 ## Starting a slot again
 
 ```sh

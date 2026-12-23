@@ -216,6 +216,15 @@ const passenger = (footAhead: "left" | "right" | null): Picture => {
     return person;
 };
 
+/** A station on the line picker: a roof with a ridge, on see-through ground. */
+const stationTile = (colour: Colour): Picture => {
+    const tile = picture(CELL, CELL);
+    rect(tile, 0, 2 * UNIT, CELL, CELL - 4 * UNIT, shade(colour, 0.6));
+    rect(tile, UNIT, 3 * UNIT, CELL - 2 * UNIT, CELL - 6 * UNIT, colour);
+    write(tile, "S", CELL / 2, CELL / 2, UNIT, TEXT);
+    return tile;
+};
+
 const slots: [name: string, art: Picture][] = [
     ...CAR_KINDS.map((kind): [string, Picture] => ["floor-" + kind, floorTile(hex(FLOOR_TINT[kind]))]),
     ["door", doorTile(hex(COLOURS.doorShut))],
@@ -228,6 +237,7 @@ const slots: [name: string, art: Picture][] = [
     ["passenger", passenger(null)],
     ["passenger-walk-1", passenger("left")],
     ["passenger-walk-2", passenger("right")],
+    ["station", stationTile(hex(COLOURS.station))],
 ];
 
 mkdirSync(OUT, { recursive: true });

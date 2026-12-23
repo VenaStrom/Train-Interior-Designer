@@ -13,6 +13,7 @@ import {
     placeFurniture, sellCar, sellLoco, setLighting, setPrice, turnFurniture,
 } from "../run";
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
+import { scaleOf } from "../strip";
 import type { Facing } from "../train";
 import {
     FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
@@ -20,6 +21,7 @@ import {
 import { makeHistory, undoKey } from "../undo";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
+import { stationStrip } from "./strip";
 
 type Tool = FurnitureKind | "remove";
 
@@ -53,6 +55,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     let painting: "place" | "clear" | null = null;
     let hint = "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
     const offers = offersFor(run);
+    /** Paints the pictures on the route cards that are up now. */
+    let drawStrips: (() => void)[] = [];
     /** Starts empty each time the workshop opens, so a day cannot be undone. */
     const history = makeHistory(run);
 
@@ -173,8 +177,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("span", { text: "popularity: " + percent(run.popularity) }),
             el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
             el("span", { class: "spacer" }),
-            el("div", { class: "line" }, [undoButton, redoButton]),
-            button("menu", () => game.menu()),
+            el("div", { class: "line" }, [undoButton, redoButton, button("menu", () => game.menu())]),
             button("Start the day", () => game.station(), { class: "primary", title: route()?.name }),
         );
     };
@@ -255,10 +258,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         const report = inspectTrain(run.train)[unit.index];
         return [
             heading("Selected: " + spec.name),
-            row("seats", String(report?.seats ?? 0)),
-            row("standing room", String(report?.standing ?? 0)),
-            ...(report && report.cutOff > 0 ? [row("cut off from every door", String(report.cutOff), "bad")] : []),
-            row("upkeep", money(spec.upkeep) + " a day"),
+            el("div", { class: "flow" }, [
+                row("seats", String(report?.seats ?? 0)),
+                row("standing room", String(report?.standing ?? 0)),
+                ...(report && report.cutOff > 0 ? [row("cut off from every door", String(report.cutOff), "bad")] : []),
+                row("upkeep", money(spec.upkeep) + " a day"),
+            ]),
             note(spec.note, "dim"),
             el("div", { class: "line" }, [
                 el("span", { class: "key", text: "lighting: " }),
@@ -290,13 +295,15 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         const verdict = speed < 0.995 ? "falls behind on every leg" : speed > 1.005 ? "can win back a delay" : "keeps time";
         return [
             heading("Train"),
-            row("places", seats + " seats, " + standing + " standing"),
-            ...(cutOff > 0 ? [row("cut off from every door", String(cutOff), "bad")] : []),
-            row("length", length + " rows"),
-            row("power / weight", Math.round(powerOf(run.train.locos) * (offers.event?.power ?? 1)) + " / " + weightOf(run.train)),
-            row("speed", percent(speed) + ", " + verdict, speed < 0.995 ? "bad" : speed > 1.005 ? "good" : undefined),
-            row("upkeep", money(dailyUpkeep(run.train)) + " a day"),
-            row("station fee", money(stationFee(length)) + " a stop"),
+            el("div", { class: "flow" }, [
+                row("places", seats + " seats, " + standing + " standing"),
+                ...(cutOff > 0 ? [row("cut off from every door", String(cutOff), "bad")] : []),
+                row("length", length + " rows"),
+                row("power / weight", Math.round(powerOf(run.train.locos) * (offers.event?.power ?? 1)) + " / " + weightOf(run.train)),
+                row("speed", percent(speed) + ", " + verdict, speed < 0.995 ? "bad" : speed > 1.005 ? "good" : undefined),
+                row("upkeep", money(dailyUpkeep(run.train)) + " a day"),
+                row("station fee", money(stationFee(length)) + " a stop"),
+            ]),
         ];
     };
 
@@ -323,11 +330,16 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         ]);
         const chosen = index === run.routeChoice;
         const shortest = Math.min(...offer.stations.map(station => station.platform.length));
+        const strip = stationStrip(offer.stations, length, scaleOf(offers.routes.map(other => other.stations), length));
+        drawStrips.push(strip.draw);
         const card = el("div", { class: "card" + (chosen ? " active" : "") }, [
             el("div", { class: "card-title", text: offer.name }),
             note(offer.blurb, "dim"),
-            row("track access", money(offer.accessFee)),
-            row("passengers pay up to about", money(pays) + " a stop", run.price > pays ? "warn" : undefined),
+            strip.canvas,
+            el("div", { class: "flow" }, [
+                row("track access", money(offer.accessFee)),
+                row("passengers pay up to about", money(pays) + " a stop", run.price > pays ? "warn" : undefined),
+            ]),
             // Only the chosen line shows its whole timetable, so all three fit without scrolling
             ...(chosen ? [table] : [row("stops", offer.stations.length + ", shortest platform " + shortest + " rows", shortest < length ? "warn" : undefined)]),
         ]);
@@ -339,6 +351,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
 
     const renderRight = (): void => {
+        drawStrips = [];
         right.replaceChildren(
             ...selectedPanel(),
             ...trainPanel(),
@@ -349,6 +362,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             note("Pick a line to run."),
             ...offers.routes.map(routeCard),
         );
+        for (const drawStrip of drawStrips) drawStrip();
     };
 
     const refresh = (): void => {
@@ -498,13 +512,17 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     canvas.addEventListener("contextmenu", onMenu);
     window.addEventListener("mouseup", onUp);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", draw);
-    game.redraw = draw;
+    const redraw = (): void => {
+        draw();
+        for (const drawStrip of drawStrips) drawStrip();
+    };
+    window.addEventListener("resize", redraw);
+    game.redraw = redraw;
     refresh();
 
     return (): void => {
         window.removeEventListener("mouseup", onUp);
         window.removeEventListener("keydown", onKey);
-        window.removeEventListener("resize", draw);
+        window.removeEventListener("resize", redraw);
     };
 };

@@ -43,7 +43,7 @@ body {
 }
 
 .workshop {
-    grid-template: auto minmax(0, 1fr) auto / 30ch minmax(0, 1fr) 54ch;
+    grid-template: auto minmax(0, 1fr) auto / 30ch minmax(0, 1fr) 68ch;
     grid-template-areas:
         "top top top"
         "left stage right"
@@ -194,12 +194,13 @@ button {
 .sheet button { margin-top: 0.6rem; }
 
 input[type="range"] {
-    width: 24ch;
+    width: 20ch;
     accent-color: var(--colour-primary);
 }
 
 .card {
-    padding: 0.4rem 1ch;
+    padding: 0.3rem 1ch;
+    line-height: 1.35;
     cursor: pointer;
     background-color: color-mix(in srgb, var(--colour-button) 35%, transparent);
 
@@ -208,6 +209,20 @@ input[type="range"] {
 }
 
 .card-title { font-weight: bold; }
+
+/* Short rows side by side, as many as fit on a line, so the cards below them stay in view. */
+.flow {
+    display: flex;
+    flex-flow: row wrap;
+    column-gap: 3ch;
+    row-gap: inherit;
+}
+
+.strip {
+    display: block;
+    width: 100%;
+    margin: 0.2rem 0;
+}
 
 table {
     width: 100%;
