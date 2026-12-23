@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE } from "../catalogue";
 import { makeRng, randInt } from "../rng";
-import type { Car, Train } from "../train";
+import type { Car, Facing, Train } from "../train";
 import { CENTRE, FACINGS, STEP, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
 import type { Layout, Platform } from "./layout";
 import { FLOOR_COST, TRAIN_X, WALKWAY_COST, buildLayout, cellOf, cellX, cellY } from "./layout";
@@ -295,6 +295,36 @@ describe("alighting", () => {
         runToRest(sim, true);
         expect(sim.alighted).toHaveLength(12);
         expect(sim.depart().stuck).toEqual([]);
+    });
+
+    it("goes round a seat on the way out when that is cheaper than climbing over it, and over it when there is no way round", () => {
+        /** Whether someone by the wall, with a seat between them and the door, climbs over that seat on the way out. */
+        const climbs = (aisle: FurnitureKind | null): boolean => {
+            const car = makeCar(1, "basic");
+            const put = (x: number, y: number, kind: FurnitureKind | null, facing: Facing = "forward"): void => {
+                car.cells[y * TRAIN_WIDTH + x] = kind;
+                car.facing[y * TRAIN_WIDTH + x] = facing;
+            };
+            put(0, 6, "seat");
+            put(1, 6, "plant");
+            // In the straight line to the front door, with its back to the wall so it can be climbed over from behind
+            put(0, 4, "seat", "right");
+            put(1, 5, aisle);
+            // Reaches only the front door, in row 2
+            const layout = buildLayout({ locos: ["basic"], cars: [car] }, { side: "left", length: 12 });
+            const rider = riders(layout, 2, 0).find(p => layout.spots[p.spot]?.cell === cellOf(TRAIN_X, 9 + 6));
+            if (!rider) throw new Error("There is nobody in the seat by the wall");
+            const sim = new StationSim(layout, [rider], [], makeRng(1));
+            let climbed = false;
+            while (rider.aboard && sim.tick < TICK_CAP) {
+                sim.step();
+                if (rider.cell === cellOf(TRAIN_X, 9 + 4)) climbed = true;
+            }
+            expect(rider.aboard).toBe(false);
+            return climbed;
+        };
+        expect(climbs(null)).toBe(false);
+        expect(climbs("plant")).toBe(true);
     });
 
     it("takes as many times longer to climb across a table as the catalogue says", () => {
