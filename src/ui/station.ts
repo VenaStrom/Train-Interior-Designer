@@ -1,7 +1,8 @@
+import { COLOURS } from "../colours";
 import type { Leg } from "../day";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { COLOURS, drawLayout, drawPassengers, fitView } from "../render";
+import { ZOOM_STEPS, drawLayout, drawPassengers, fitView } from "../render";
 import type { RunState } from "../run";
 import { startDay } from "../run";
 import { TICKS_PER_SECOND } from "../sim/station-sim";
@@ -19,6 +20,8 @@ const SPEEDS = [1, 2, 4, 8, 16] as const;
 const MAX_TICKS_PER_FRAME = 80;
 /** Ticks the doors stay open at the very least, so a stop with nothing to do can still be seen. */
 const SHORTEST_STOP = 15;
+/** Wheel travel that zooms one step. A notch of a mouse wheel is about 100. */
+const WHEEL_PER_STEP = 60;
 /** Milliseconds the picture holds still after pulling in, at normal speed. */
 const ARRIVAL_PAUSE = 900;
 
@@ -46,6 +49,7 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
     let frame = 0;
     let view: View | null = null;
     let dragging = false;
+    let wheel = 0;
 
     const top = el("header", { class: "bar" });
     const stats = el("header", { class: "bar" });
@@ -190,7 +194,12 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
         const box = canvas.getBoundingClientRect();
         const x = event.clientX - box.left;
         const y = event.clientY - box.top;
-        const cell = Math.min(60, Math.max(4, view.cell * Math.exp(-event.deltaY * 0.0015)));
+        // Zooming goes in whole steps so the art is never stretched unevenly. A touchpad sends many small nudges
+        wheel += event.deltaY;
+        if (Math.abs(wheel) < WHEEL_PER_STEP) return;
+        const at = ZOOM_STEPS.findIndex(step => step >= (view?.cell ?? 0));
+        const cell = ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, (at === -1 ? ZOOM_STEPS.length - 1 : at) - Math.sign(wheel)))] ?? view.cell;
+        wheel = 0;
         // The cell under the cursor stays under the cursor
         const scale = cell / view.cell;
         view = { ...view, cell, x: x - (x - view.x) * scale, y: y - (y - view.y) * scale };

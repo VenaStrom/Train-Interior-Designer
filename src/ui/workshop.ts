@@ -1,9 +1,10 @@
 import type { FurnitureKind } from "../catalogue";
 import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "../catalogue";
+import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { COLOURS, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
+import { ART_CELL, drawLayout, pickUnit, toCanvas, toGrid, unitLabel } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -16,8 +17,8 @@ import { button, clock, el, heading, money, note, percent, row, sizeCanvas } fro
 
 type Tool = FurnitureKind | "remove";
 
-/** Pixels per cell. Fixed, so a long train scrolls instead of shrinking under the cursor. */
-const CELL = 30;
+/** Pixels per cell. Fixed, so a long train scrolls instead of shrinking under the cursor, and twice the art so it stays crisp. */
+const CELL = ART_CELL * 2;
 const TOP_MARGIN = 28;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */

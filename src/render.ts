@@ -1,4 +1,5 @@
 import { CARS, FURNITURE, LOCOS } from "./catalogue";
+import { COLOURS, FLOOR_TINT } from "./colours";
 import type { Layout, TileKind } from "./sim/layout";
 import { GRID_WIDTH, TRAIN_X, cellX, cellY } from "./sim/layout";
 import type { Passenger, StationSim } from "./sim/station-sim";
@@ -6,36 +7,18 @@ import { spriteFor } from "./sprites";
 import { TRAIN_WIDTH } from "./train";
 import type { Unit } from "./train";
 
-/** Every colour the game draws with. Flat fills only. */
-export const COLOURS = {
-    background: "#2e2e2e",
-    text: "#f2f2f2",
-    dim: "#9a9a9a",
-    body: "#16222b",
-    floor: "#3d4f5c",
-    doorShut: "#6e5a36",
-    doorOpen: "#e0a93f",
-    gangway: "#56636e",
-    platform: "#77776d",
-    platformEdge: "#63635b",
-    loco: "#9c4630",
-    seat: "#3f7fbf",
-    comfy: "#7a5fc4",
-    bunk: "#2f8f83",
-    pole: "#b9b9b9",
-    table: "#8a6a45",
-    plant: "#4f9a4a",
-    selected: "#f2f2f2",
-    hover: "#ffffff",
-    marker: "#e0a93f",
-    boarding: "#f2c14e",
-    settled: "#e9e9e9",
-    alighting: "#ef6f6c",
-    leaving: "#8d8d8d",
-    stuck: "#ff2e88",
-} as const;
+/** Pixels to a cell in the art. Cells are drawn at whole multiples of it so pixel art stays crisp. */
+export const ART_CELL = 16;
 
-const FLOOR_TINT = { basic: "#3d4f5c", subway: "#48505f", cargo: "#4f4a40" } as const;
+/** The cell sizes the station view zooms through. Below one art cell the art is shrunk, above it every step is a whole multiple. */
+export const ZOOM_STEPS = [ART_CELL / 4, ART_CELL / 2, ART_CELL, ART_CELL * 2, ART_CELL * 3, ART_CELL * 4] as const;
+
+/** The largest zoom step that is no bigger than `cell`. */
+export const snapCell = (cell: number): number => {
+    let best: number = ZOOM_STEPS[0];
+    for (const step of ZOOM_STEPS) if (step <= cell) best = step;
+    return best;
+};
 
 /** Where the grid sits on the canvas. */
 export type View = {
@@ -63,7 +46,7 @@ export const toGrid = (view: View, x: number, y: number): [gridX: number, gridY:
 export const fitView = (layout: Layout, width: number, height: number, sideways: boolean, margin = 24): View => {
     const across = sideways ? layout.height : GRID_WIDTH;
     const down = sideways ? GRID_WIDTH : layout.height;
-    const cell = Math.max(4, Math.min((width - 2 * margin) / across, (height - 2 * margin) / down, 40));
+    const cell = snapCell(Math.min((width - 2 * margin) / across, (height - 2 * margin) / down, ART_CELL * 3));
     return { cell, x: (width - across * cell) / 2, y: (height - down * cell) / 2, sideways };
 };
 
@@ -93,14 +76,20 @@ const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX
     if (!image) return false;
     const [x0, y0] = toCanvas(view, gridX, gridY);
     const [x1, y1] = toCanvas(view, gridX + across - 1, gridY + along - 1);
-    const centreX = (x0 + x1 + view.cell) / 2;
-    const centreY = (y0 + y1 + view.cell) / 2;
+    // Whole pixels, or neighbouring tiles show a seam between them
+    const left = Math.round(Math.min(x0, x1));
+    const top = Math.round(Math.min(y0, y1));
+    const width = Math.round(Math.max(x0, x1) + view.cell) - left;
+    const height = Math.round(Math.max(y0, y1) + view.cell) - top;
     ctx.save();
-    ctx.translate(centreX, centreY);
-    // Art is drawn with the front of the train up
-    if (view.sideways) ctx.rotate(-Math.PI / 2);
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(left + width / 2, top + height / 2);
+    // Art is drawn with the front of the train up. A quarter turn written out, so it is exact
+    if (view.sideways) ctx.transform(0, -1, 1, 0, 0, 0);
     if (mirrored) ctx.scale(-1, 1);
-    ctx.drawImage(image, -across * view.cell / 2, -along * view.cell / 2, across * view.cell, along * view.cell);
+    const drawnWidth = view.sideways ? height : width;
+    const drawnHeight = view.sideways ? width : height;
+    ctx.drawImage(image, -drawnWidth / 2, -drawnHeight / 2, drawnWidth, drawnHeight);
     ctx.restore();
     return true;
 };
@@ -202,7 +191,8 @@ export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: S
 
         const art = spriteFor("passenger");
         if (art) {
-            ctx.drawImage(art, x, y, view.cell, view.cell);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(art, Math.round(x), Math.round(y), Math.round(view.cell), Math.round(view.cell));
             // With art the body no longer shows what they are doing, so a pip does
             ctx.fillStyle = colourOf(passenger);
             ctx.beginPath();
