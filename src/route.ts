@@ -11,6 +11,8 @@ export type Station = {
     dwell: number;
     /** Seconds the timetable allows for the run here from the station before. */
     legTime: number;
+    /** Waiting marks are painted on the platform, so people boarding stand beside the doors until others are off. */
+    waitingMarks: boolean;
 };
 
 export const ROUTE_KINDS = ["commuter", "regional", "scenic", "express"] as const;
@@ -37,6 +39,8 @@ type RouteSpec = {
     platform: Range;
     dwell: Range;
     leg: Range;
+    /** Chance that a station has waiting marks. */
+    waitingMarks: number;
     accessFee: number;
     fareScale: number;
 };
@@ -45,19 +49,19 @@ type RouteSpec = {
 const ROUTES: Record<RouteKind, RouteSpec> = {
     commuter: {
         label: "commuter line", blurb: "Big crowds, short platforms, short stops. Pays little per head.",
-        stops: [6, 7], crowd: [18, 32], platform: [21, 34], dwell: [28, 36], leg: [80, 140], accessFee: 80, fareScale: 0.75,
+        stops: [6, 7], crowd: [18, 32], platform: [21, 34], dwell: [28, 36], leg: [80, 140], waitingMarks: 0.7, accessFee: 80, fareScale: 0.75,
     },
     regional: {
         label: "regional line", blurb: "A bit of everything.",
-        stops: [5, 5], crowd: [12, 24], platform: [30, 55], dwell: [38, 48], leg: [140, 240], accessFee: 100, fareScale: 1,
+        stops: [5, 5], crowd: [12, 24], platform: [30, 55], dwell: [38, 48], leg: [140, 240], waitingMarks: 0.4, accessFee: 100, fareScale: 1,
     },
     scenic: {
         label: "scenic line", blurb: "Few passengers who pay well. Tiny halts, unhurried stops.",
-        stops: [4, 4], crowd: [6, 12], platform: [21, 30], dwell: [50, 65], leg: [240, 380], accessFee: 80, fareScale: 2,
+        stops: [4, 4], crowd: [6, 12], platform: [21, 30], dwell: [50, 65], leg: [240, 380], waitingMarks: 0.15, accessFee: 80, fareScale: 2,
     },
     express: {
         label: "express", blurb: "Long platforms and long legs. A weak engine falls far behind.",
-        stops: [4, 5], crowd: [22, 40], platform: [45, 80], dwell: [40, 50], leg: [380, 560], accessFee: 240, fareScale: 1.25,
+        stops: [4, 5], crowd: [22, 40], platform: [45, 80], dwell: [40, 50], leg: [380, 560], waitingMarks: 0.7, accessFee: 240, fareScale: 1.25,
     },
 };
 
@@ -71,7 +75,8 @@ const STATION_NAMES = [
 /** Crowds grow a little every month as the towns do, up to double. */
 const crowdGrowth = (month: number): number => Math.min(2, 1 + 0.03 * month);
 
-export const generateRoute = (rng: Rng, kind: RouteKind, month: number): Route => {
+/** A line whose stations have no waiting marks yet. */
+const layLine = (rng: Rng, kind: RouteKind, month: number): Route => {
     const spec = ROUTES[kind];
     const stops = randInt(rng, spec.stops[0], spec.stops[1]);
     const names = shuffle(rng, [...STATION_NAMES]).slice(0, stops);
@@ -81,6 +86,7 @@ export const generateRoute = (rng: Rng, kind: RouteKind, month: number): Route =
         crowd: Math.round(randInt(rng, spec.crowd[0], spec.crowd[1]) * crowdGrowth(month)),
         dwell: randInt(rng, spec.dwell[0], spec.dwell[1]),
         legTime: index === 0 ? 0 : randInt(rng, spec.leg[0], spec.leg[1]),
+        waitingMarks: false,
     }));
     const first = stations[0]?.name ?? "";
     const last = stations.at(-1)?.name ?? "";
@@ -93,11 +99,24 @@ export const generateRoute = (rng: Rng, kind: RouteKind, month: number): Route =
     };
 };
 
+/** Decides which stations have waiting marks. Drawn after everything else, so changing the chances never moves a station. */
+const paintMarks = (rng: Rng, route: Route): Route => ({
+    ...route,
+    stations: route.stations.map(station => ({ ...station, waitingMarks: rng() < ROUTES[route.kind].waitingMarks })),
+});
+
+export const generateRoute = (rng: Rng, kind: RouteKind, month: number): Route => paintMarks(rng, layLine(rng, kind, month));
+
+/** How many stations have waiting marks, not counting the last one, where nobody boards. */
+export const markedStops = (route: Route): number => route.stations.slice(0, -1).filter(station => station.waitingMarks).length;
+
 /** How many lines there are to choose between each day. */
 export const OFFER_COUNT = 3;
 
 export const generateOffers = (rng: Rng, month: number): Route[] =>
-    shuffle(rng, [...ROUTE_KINDS]).slice(0, OFFER_COUNT).map(kind => generateRoute(rng, kind, month));
+    shuffle(rng, [...ROUTE_KINDS]).slice(0, OFFER_COUNT)
+        .map(kind => layLine(rng, kind, month))
+        .map(route => paintMarks(rng, route));
 
 /** Something that makes one day different. Every number is a multiplier except the cash. */
 export type DayEvent = {

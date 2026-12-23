@@ -63,6 +63,8 @@ export type Layout = {
     /** Door cells that open onto the platform. */
     openDoors: number[];
     platformCells: number[];
+    /** Platform cells with a waiting mark: against the train, either side of the cell in front of each open door. Empty at a station without marks. */
+    waitingMarks: number[];
     /** Per car: what its type, its lighting and the locomotives add to a trip rating. */
     carComfort: number[];
     /** Per car: how its lighting scales walking speed. */
@@ -82,7 +84,14 @@ const isWalkable = (tile: TileKind | undefined, furniture: FurnitureKind | null 
     return !(furniture && FURNITURE[furniture].blocks);
 };
 
-export const buildLayout = (train: Train, platform: Platform | null): Layout => {
+/** The platform cells beside the way out of each open door, along the train. Doors are always at least three rows apart, so none is in front of another. */
+const marksBeside = (openDoors: readonly number[], tiles: readonly TileKind[]): number[] =>
+    openDoors
+        .map(door => cellX(door) === TRAIN_X ? door - 1 : door + 1)
+        .flatMap(front => [front - GRID_WIDTH, front + GRID_WIDTH])
+        .filter(cell => tiles[cell] === "platform");
+
+export const buildLayout = (train: Train, platform: Platform | null, marked = false): Layout => {
     const units = unitsOf(train);
     const height = Math.max(trainLength(train), platform?.length ?? 0);
     const size = GRID_WIDTH * height;
@@ -208,7 +217,7 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
 
     return {
         width: GRID_WIDTH, height, tiles, furniture, facing, carOf, adjacent, enterCost, stepScale,
-        spots, exits, openDoors, platformCells, carComfort, carSpeed, units, platform,
+        spots, exits, openDoors, platformCells, waitingMarks: marked ? marksBeside(openDoors, tiles) : [], carComfort, carSpeed, units, platform,
     };
 };
 

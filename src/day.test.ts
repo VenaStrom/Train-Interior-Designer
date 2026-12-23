@@ -52,7 +52,7 @@ const checkBooks = ({ summary, legs, fares }: Played, train: Train, route: Route
 const routeOf = (kind: RouteKind, seed = 1): Route => generateRoute(makeRng(seed), kind, 0);
 
 const station = (name: string, length: number, crowd: number): Station =>
-    ({ name, platform: { side: "left", length }, crowd, dwell: 60, legTime: name === "A" ? 0 : 100 });
+    ({ name, platform: { side: "left", length }, crowd, dwell: 60, legTime: name === "A" ? 0 : 100, waitingMarks: true });
 
 const lineOf = (...stations: Station[]): Route =>
     ({ kind: "regional", name: "Test line", blurb: "", stations, accessFee: 100, fareScale: 1 });
@@ -106,6 +106,31 @@ describe("a full day", () => {
     it("adds a grant to the income", () => {
         const { summary } = play(startDay(starterTrain(), routeOf("scenic"), 1, { ...noEvent(), cash: 150 }));
         expect(summary.income).toBe(summary.ledger.tickets + 150);
+    });
+});
+
+describe("waiting marks", () => {
+    it("are on the platform of a station that has them and change how its stop goes", () => {
+        const playWith = (waitingMarks: boolean): { marks: number[]; ticks: number[] } => {
+            const line = lineOf(station("A", 30, 40), station("B", 30, 40), station("C", 30, 40), station("D", 30, 0));
+            const day = startDay(starterTrain(), { ...line, stations: line.stations.map(each => ({ ...each, waitingMarks })) }, 1);
+            const marks = [day.sim.layout.waitingMarks.length];
+            const ticks: number[] = [];
+            play(day, ({ sim }) => {
+                if (!sim.settledDown) return false;
+                marks[day.stationIndex] = sim.layout.waitingMarks.length;
+                ticks[day.stationIndex] = sim.tick;
+                return true;
+            });
+            return { marks, ticks };
+        };
+        const marked = playWith(true);
+        const unmarked = playWith(false);
+        expect(marked.marks).toEqual([4, 4, 4, 4]);
+        expect(unmarked.marks).toEqual([0, 0, 0, 0]);
+        // Nobody gets off at the first station, so there is nobody to hold back for
+        expect(unmarked.ticks[0]).toBe(marked.ticks[0]);
+        expect(unmarked.ticks[1]).not.toBe(marked.ticks[1]);
     });
 });
 

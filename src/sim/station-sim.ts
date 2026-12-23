@@ -115,13 +115,16 @@ export class StationSim {
     private readonly leftBehind: Passenger[] = [];
     /** Multiplies every step time. Above 1 on a day the floors are wet. */
     private readonly slowdown: number;
+    /** The platform has waiting marks. Without them nobody boarding holds back for people getting off. */
+    private readonly marked: boolean;
     /** For each open door and the platform cell in front of it: the door. Other cells hold -1. */
     private readonly doorway: Int32Array;
 
-    constructor(layout: Layout, aboard: readonly Passenger[], arrivals: readonly Passenger[], rng: Rng, slowdown = 1) {
+    constructor(layout: Layout, aboard: readonly Passenger[], arrivals: readonly Passenger[], rng: Rng, slowdown = 1, marked = true) {
         this.layout = layout;
         this.rng = rng;
         this.slowdown = slowdown;
+        this.marked = marked;
         this.occupant = new Array<Passenger | null>(layout.tiles.length).fill(null);
         this.spotOwner = new Array<Passenger | null>(layout.spots.length).fill(null);
         this.exitField = distanceField(layout, layout.exits);
@@ -347,9 +350,9 @@ export class StationSim {
         else passenger.blockedTicks++;
     }
 
-    /** People boarding hold back from a door, and from the cell in front of it, while people are about to come out. */
+    /** Where there are waiting marks, people boarding hold back from a door, and from the cell in front of it, while people are about to come out. */
     private mayEnter(passenger: Passenger, cell: number): boolean {
-        if (passenger.state !== "boarding" || passenger.aboard) return true;
+        if (!this.marked || passenger.state !== "boarding" || passenger.aboard) return true;
         const door = this.doorway[cell] ?? -1;
         if (door === -1) return true;
         if (passenger.blockedTicks > COURTESY_PATIENCE) return true;

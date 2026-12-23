@@ -90,6 +90,33 @@ describe("the platform", () => {
     });
 });
 
+describe("waiting marks", () => {
+    it.each(SIDES.map(side => [side]))("are against the train on the %s, one row either side of each open door", (side: Side) => {
+        const layout = buildLayout(starterTrain(), { side, length: 40 }, true);
+        const x = side === "left" ? TRAIN_X - 1 : TRAIN_X + TRAIN_WIDTH;
+        expect(layout.waitingMarks).toEqual([1, 3, 8, 10].map(y => cellOf(x, FIRST + y)));
+        expect(layout.waitingMarks.every(isPlatformEdge)).toBe(true);
+    });
+
+    it("leave out doors that stay shut and cells past the end of the platform", () => {
+        // The platform ends level with the front door
+        const layout = buildLayout(starterTrain(), { side: "left", length: FIRST + 3 }, true);
+        expect(layout.waitingMarks).toEqual([cellOf(TRAIN_X - 1, FIRST + 1)]);
+    });
+
+    it("never lie in front of a door or twice in one place, even with doors close together", () => {
+        const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "subway"), carWith(2, "subway")] }, { side: "left", length: 60 }, true);
+        expect(layout.waitingMarks).toHaveLength(2 * layout.openDoors.length);
+        expect(new Set(layout.waitingMarks).size).toBe(layout.waitingMarks.length);
+        for (const door of layout.openDoors) expect(layout.waitingMarks).not.toContain(door - 1);
+    });
+
+    it("are missing at a station without them, and in the workshop", () => {
+        expect(buildLayout(starterTrain(), { side: "left", length: 40 }, false).waitingMarks).toEqual([]);
+        expect(buildLayout(starterTrain(), null, true).waitingMarks).toEqual([]);
+    });
+});
+
 describe("gangways", () => {
     const gangwaysOf = (...kinds: CarKind[]): number[] => {
         const layout = buildLayout({ locos: ["basic"], cars: kinds.map((kind, i) => carWith(i, kind)) }, null);

@@ -235,8 +235,8 @@ export class Day {
         this.ledger.stationFees += stationFee(trainLength(this.train));
         // Everyone gets off at the end of the line, wherever they meant to go
         if (this.isTerminus) for (const passenger of this.aboard) passenger.stopsLeft = 0;
-        const layout = buildLayout(this.train, station.platform);
-        return new StationSim(layout, this.aboard, this.isTerminus ? [] : this.crowd(station), this.rng, this.event.walking);
+        const layout = buildLayout(this.train, station.platform, station.waitingMarks);
+        return new StationSim(layout, this.aboard, this.isTerminus ? [] : this.crowd(station), this.rng, this.event.walking, station.waitingMarks);
     }
 
     /** The people who come to this station today and can stomach the price. */

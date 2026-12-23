@@ -385,6 +385,41 @@ describe("a busy station", () => {
         expect(waited).toBeGreaterThan(0);
     });
 
+    it("has people boarding push into the doorway where there are no waiting marks, which takes longer", () => {
+        /** Ticks until everyone has changed over, added up over many seeds. */
+        const busyStops = (marked: boolean): number => {
+            let ticks = 0;
+            for (let seed = 1; seed <= 20; seed++) {
+                const layout = buildLayout(starterTrain(), { side: "left", length: 30 }, marked);
+                const aboard = riders(layout, 16, 0);
+                const sim = new StationSim(layout, aboard, crowdOf(30, seed), makeRng(seed), 1, marked);
+                runToRest(sim, true);
+                expect(sim.alighted).toHaveLength(16);
+                expect(sim.boarded).toHaveLength(16);
+                ticks += sim.tick;
+            }
+            return ticks;
+        };
+        expect(busyStops(false)).toBeGreaterThan(busyStops(true));
+    }, 60_000);
+
+    it("keeps people out of the doorway only where there are waiting marks", () => {
+        /** Whether someone boarding steps in front of the door while a passenger inside is walking up to it. */
+        const stepsInTheWay = (marked: boolean): boolean => {
+            const layout = buildLayout(starterTrain(), LONG, marked);
+            const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(30), makeRng(1), 1, marked);
+            const fronts = layout.openDoors.map(door => door - 1);
+            let first: Passenger | undefined;
+            while (!first && sim.tick < TICK_CAP) {
+                sim.step();
+                first = sim.passengers.find(p => fronts.includes(p.cell));
+            }
+            return first?.state === "boarding";
+        };
+        expect(stepsInTheWay(true)).toBe(false);
+        expect(stepsInTheWay(false)).toBe(true);
+    });
+
     it("works through a head-on meeting in a one-wide aisle behind a single door", () => {
         for (let seed = 1; seed <= 12; seed++) {
             // Twelve rows of platform reach the front door of the car and not the back one

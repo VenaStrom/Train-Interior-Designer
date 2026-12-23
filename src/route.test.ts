@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeRng } from "./rng";
-import { EVENTS, OFFER_COUNT, ROUTE_KINDS, generateOffers, generateRoute, noEvent, rollEvent } from "./route";
+import type { Route, RouteKind } from "./route";
+import { EVENTS, OFFER_COUNT, ROUTE_KINDS, generateOffers, generateRoute, markedStops, noEvent, rollEvent } from "./route";
 import { starterTrain, trainLength } from "./train";
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
@@ -56,6 +57,36 @@ describe("generateRoute", () => {
         expect(crowdIn(12)).toBeGreaterThan(crowdIn(0));
         expect(crowdIn(100)).toBe(2 * crowdIn(0));
         expect(crowdIn(200)).toBe(crowdIn(100));
+    });
+});
+
+describe("waiting marks", () => {
+    /** Share of all the stations of one kind of line that are marked, over many lines. */
+    const shareMarked = (kind: RouteKind): number => {
+        const stations = Array.from({ length: 300 }, (_, i) => generateRoute(makeRng(i + 1), kind, 0).stations).flat();
+        return stations.filter(station => station.waitingMarks).length / stations.length;
+    };
+
+    it("are common on commuter and express lines, less so on regional ones and rare on scenic ones", () => {
+        expect(shareMarked("commuter")).toBeGreaterThan(0.6);
+        expect(shareMarked("express")).toBeGreaterThan(0.6);
+        expect(shareMarked("regional")).toBeGreaterThan(0.3);
+        expect(shareMarked("regional")).toBeLessThan(0.5);
+        expect(shareMarked("scenic")).toBeGreaterThan(0);
+        expect(shareMarked("scenic")).toBeLessThan(0.25);
+    });
+
+    it("are on the stations of the lines on offer too", () => {
+        const stations = SEEDS.flatMap(seed => generateOffers(makeRng(seed), 0)).flatMap(route => route.stations);
+        expect(new Set(stations.map(station => station.waitingMarks))).toEqual(new Set([true, false]));
+    });
+
+    it("are counted for every station but the last, where nobody boards", () => {
+        const route = generateRoute(makeRng(3), "regional", 0);
+        const withMarks = (...marks: boolean[]): Route =>
+            ({ ...route, stations: route.stations.slice(0, marks.length).map((station, i) => ({ ...station, waitingMarks: marks[i] ?? false })) });
+        expect(markedStops(withMarks(true, false, true, true))).toBe(2);
+        expect(markedStops(withMarks(false, false, true))).toBe(0);
     });
 });
 
