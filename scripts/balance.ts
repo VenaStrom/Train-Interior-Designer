@@ -17,7 +17,7 @@ import { makeRng, mixSeed } from "../src/rng";
 import type { DayEvent, Route, RouteKind } from "../src/route";
 import { ROUTE_KINDS, generateRoute } from "../src/route";
 import type { RunState } from "../src/run";
-import { buyCar, finishDay, isBankrupt, newRun, offersFor, placeFurniture, setPrice } from "../src/run";
+import { buyCar, finishDay, isBankrupt, newRun, offersFor, placeFurniture, setPrice, sleeperAt } from "../src/run";
 import { inspectTrain } from "../src/sim/layout";
 import { TICKS_PER_SECOND } from "../src/sim/station-sim";
 import type { Facing } from "../src/train";
@@ -153,7 +153,7 @@ const mayLeave = (day: Day, leaves: Strategy["leaves"]): boolean => {
 };
 
 const playDay = (run: RunState, route: Route, event: DayEvent | null, seed: number, leaves: Strategy["leaves"]): Omit<PlayedDay, "money"> => {
-    const day = new Day({ train: run.train, price: run.price, popularity: run.popularity, route, event, rng: makeRng(seed) });
+    const day = new Day({ train: run.train, price: run.price, popularity: run.popularity, route, event, rng: makeRng(seed), overnight: run.overnight });
     const visits: Visit[] = [];
     let jammed = 0;
     while (!day.done) {
@@ -195,6 +195,8 @@ const upgradeRows = (run: RunState, carIndex: number, reserve: number): void => 
     const { length, doorRows } = CARS[car.kind];
     for (let y = 0; y < length; y++) {
         if (doorRows.includes(y)) continue;
+        // A row with someone aboard in it waits for another morning
+        if (COMFY_ROW.some(([x]) => sleeperAt(run, carIndex, x, y))) continue;
         const cost = COMFY_ROW.reduce((sum, [x, kind]) => {
             const old = cellAt(car, x, y);
             return sum + FURNITURE[kind].price - (old ? FURNITURE[old].price : 0);
@@ -274,7 +276,7 @@ const LEDGER_LINES: readonly (readonly [label: string, key: keyof Ledger])[] = [
 
 const TALLY_LINES: readonly (readonly [label: string, key: keyof Tally])[] = [
     ["boarded", "boarded"], ["left behind", "leftBehind"], ["priced out", "pricedOut"],
-    ["carried past", "carriedPast"], ["worst delay in seconds", "worstDelay"],
+    ["carried past", "carriedPast"], ["stayed aboard overnight", "stayedAboard"], ["worst delay in seconds", "worstDelay"],
 ];
 
 const averages = <Key extends string>(lines: readonly (readonly [label: string, key: Key])[], records: readonly Record<Key, number>[]): string =>
