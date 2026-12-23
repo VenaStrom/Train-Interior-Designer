@@ -17,6 +17,7 @@ import type { Facing } from "../train";
 import {
     FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
+import { makeHistory, undoKey } from "../undo";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
 
@@ -50,6 +51,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     let painting: "place" | "clear" | null = null;
     let hint = "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
     const offers = offersFor(run);
+    /** Starts empty each time the workshop opens, so a day cannot be undone. */
+    const history = makeHistory(run);
 
     const top = el("header", { class: "bar" });
     const left = el("aside", { class: "panel" });
@@ -122,6 +125,27 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         });
     };
 
+    const undoButton = button("undo", () => travel("undo"), { title: "Takes back the last change. Also Ctrl+Z." });
+    const redoButton = button("redo", () => travel("redo"), { title: "Puts back what was undone. Also Ctrl+Shift+Z and Ctrl+Y." });
+
+    /** Ends a step of the history. Everything since the last one is undone together. */
+    const settle = (): void => {
+        history.settle();
+        undoButton.disabled = !history.canUndo();
+        redoButton.disabled = !history.canRedo();
+    };
+
+    const travel = (way: "undo" | "redo"): void => {
+        // In the middle of a drag there is no finished step to take back
+        if (painting) return;
+        const unit = layout.units[selected];
+        if (!history[way]()) return;
+        // The same car stays selected, wherever in the train it is now
+        const car = unit?.type === "car" ? run.train.cars.findIndex(({ id }) => id === unit.car.id) : -1;
+        if (car !== -1) selected = run.train.locos.length + car;
+        refresh();
+    };
+
     const renderTop = (): void => {
         const slider = el("input");
         slider.type = "range";
@@ -134,6 +158,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             shown.textContent = String(run.price);
             game.save();
         });
+        // Fires once the slider is let go, so a whole drag is one step
+        slider.addEventListener("change", settle);
         top.replaceChildren(
             el("span", { class: "title", text: "WORKSHOP" }),
             el("span", { text: dateOf(run.month) }),
@@ -141,6 +167,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("span", { text: "popularity: " + percent(run.popularity) }),
             el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
             el("span", { class: "spacer" }),
+            el("div", { class: "line" }, [undoButton, redoButton]),
             button("menu", () => game.menu()),
             button("Start the day", () => game.station(), { class: "primary", title: route()?.name }),
         );
@@ -329,6 +356,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         showHint();
         draw();
         game.save();
+        if (!painting) settle();
     };
 
     /** Zooms a step in for a positive direction and out for a negative one. The row at height `y` of the canvas stays where it is. */
@@ -413,6 +441,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     const onUp = (): void => {
         painting = null;
+        settle();
         draw();
     };
     /** Turns what the cursor is on and takes up its facing, or with nothing under it turns what will be placed next. */
@@ -435,6 +464,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     const onMenu = (event: Event): void => event.preventDefault();
     const onKey = (event: KeyboardEvent): void => {
+        const way = undoKey(event);
+        if (way) {
+            event.preventDefault();
+            travel(way);
+            return;
+        }
         if (event.key === "r" || event.key === "R") {
             onTurn(event.shiftKey ? -1 : 1);
             return;
