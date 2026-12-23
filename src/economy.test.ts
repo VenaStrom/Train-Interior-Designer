@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Trip } from "./economy";
 import {
-    BASE_WILLINGNESS, LATE_FINE_PER_SECOND, LATE_GRACE, MAX_POPULARITY, MIN_POPULARITY,
-    compensation, crowdSize, lateFine, meanWillingness, nextPopularity, rateTrip, stationFee,
+    BASE_WILLINGNESS, CROWD_GROWTH, LATE_FINE_PER_SECOND, LATE_GRACE, MAX_POPULARITY, MIN_POPULARITY,
+    compensation, crowdGrowth, crowdSize, lateFine, meanWillingness, nextPopularity, rateTrip, stationFee,
 } from "./economy";
 
 const trip = (changes: Partial<Trip> = {}): Trip => ({ comfort: 0.1, willingness: 10, price: 8, delay: 0, wronged: false, ...changes });
@@ -69,6 +69,13 @@ describe("demand", () => {
         expect(meanWillingness(0.5, 1, 1)).toBeCloseTo(BASE_WILLINGNESS);
         expect(meanWillingness(0.5, 1.5, 1)).toBeCloseTo(1.5 * BASE_WILLINGNESS);
         expect(meanWillingness(0.8, 1, 1)).toBeGreaterThan(BASE_WILLINGNESS);
+    });
+});
+
+describe("crowdGrowth", () => {
+    it("starts from nothing and adds the same share every month, with no ceiling", () => {
+        expect(crowdGrowth(0)).toBe(1);
+        for (const month of [0, 11, 50, 200]) expect(crowdGrowth(month + 1) / crowdGrowth(month)).toBeCloseTo(1 + CROWD_GROWTH);
     });
 });
 

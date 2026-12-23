@@ -16,6 +16,9 @@ export const BASE_WILLINGNESS = 10;
 /** How far apart passengers are in what they will pay, as a share of the average. */
 export const WILLINGNESS_SPREAD = 0.3;
 
+/** What the crowds grow by each month, on top of the month before and for ever. Platforms and timetables stay as they are. */
+export const CROWD_GROWTH = 0.06;
+
 export const CLEANING_PER_PASSENGER = 1;
 /** Seconds late that nobody minds. */
 export const LATE_GRACE = 15;
@@ -30,6 +33,9 @@ const POPULARITY_PULL = 0.35;
 const POPULARITY_DECAY = 0.03;
 /** What being left on the platform counts as, as a trip rating. */
 export const LEFT_BEHIND_RATING = 0.2;
+
+/** How many times bigger the crowds are after this many months than when the run began. */
+export const crowdGrowth = (month: number): number => (1 + CROWD_GROWTH) ** month;
 
 /** Charged at every stop. A longer train takes up more of the station. */
 export const stationFee = (trainLength: number): number => Math.round(20 + 1.2 * trainLength);

@@ -1,3 +1,4 @@
+import { crowdGrowth } from "./economy";
 import type { Rng } from "./rng";
 import { pick, randInt, shuffle } from "./rng";
 import type { Platform } from "./sim/layout";
@@ -71,9 +72,6 @@ const STATION_NAMES = [
     "Quarry Bank", "Rushmere", "Saltings", "Thornaby", "Underhill", "Vale Junction", "Wren Park", "Yarrow",
     "Ashgrove", "Bellweir", "Coldharbour", "Dapple Wood", "Elm Row", "Foxhollow", "Grange Wharf", "Heron Lock",
 ] as const;
-
-/** Crowds grow a little every month as the towns do, up to double. */
-const crowdGrowth = (month: number): number => Math.min(2, 1 + 0.03 * month);
 
 /** A line whose stations have no waiting marks yet. */
 const layLine = (rng: Rng, kind: RouteKind, month: number): Route => {

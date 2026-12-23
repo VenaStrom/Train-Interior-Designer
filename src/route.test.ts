@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { crowdGrowth } from "./economy";
 import { makeRng } from "./rng";
 import type { Route, RouteKind } from "./route";
 import { EVENTS, OFFER_COUNT, ROUTE_KINDS, generateOffers, generateRoute, markedStops, noEvent, rollEvent } from "./route";
@@ -51,12 +52,13 @@ describe("generateRoute", () => {
         expect(route.name).toContain(names.at(-1));
     });
 
-    it("draws bigger crowds as the months pass, up to double", () => {
+    it("draws crowds that keep growing for ever, on platforms and by timetables that do not", () => {
         const crowdIn = (month: number): number =>
             generateRoute(makeRng(3), "express", month).stations.reduce((sum, station) => sum + station.crowd, 0);
-        expect(crowdIn(12)).toBeGreaterThan(crowdIn(0));
-        expect(crowdIn(100)).toBe(2 * crowdIn(0));
-        expect(crowdIn(200)).toBe(crowdIn(100));
+        for (const month of [12, 60, 120]) expect(crowdIn(month) / crowdIn(0)).toBeCloseTo(crowdGrowth(month), 0);
+        const withoutCrowds = (month: number): unknown[] =>
+            generateRoute(makeRng(3), "express", month).stations.map(station => ({ ...station, crowd: 0 }));
+        expect(withoutCrowds(60)).toEqual(withoutCrowds(0));
     });
 });
 
