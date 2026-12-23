@@ -101,6 +101,8 @@ const COMPARISONS: readonly (readonly [question: string, changed: string, from: 
 type Visit = {
     ticks: number;
     dwell: number;
+    /** Whether the platform has waiting marks, or null at the end of the line, where nobody boards. */
+    marked: boolean | null;
 };
 
 type PlayedDay = {
@@ -157,7 +159,7 @@ const playDay = (run: RunState, route: Route, event: DayEvent | null, seed: numb
     while (!day.done) {
         while (!mayLeave(day, leaves) && day.sim.tick < JAMMED_AT) day.step();
         if (day.sim.tick >= JAMMED_AT) jammed++;
-        visits.push({ ticks: day.sim.tick, dwell: day.station.dwell * TICKS_PER_SECOND });
+        visits.push({ ticks: day.sim.tick, dwell: day.station.dwell * TICKS_PER_SECOND, marked: day.isTerminus ? null : day.station.waitingMarks });
         day.depart();
     }
     return { kind: route.kind, summary: day.summary(), visits, jammed };
@@ -332,7 +334,7 @@ const describeStations = (played: ReadonlyMap<string, readonly PlayedRun[]>): st
     const stops = waiting.flatMap(strategy => (played.get(strategy.name) ?? []).flatMap(run => run.days.flatMap(day => {
         const train = strategy.interior + ", " + (strategy.extraCars.length === 0 ? "one car" : "up to " + (1 + strategy.extraCars.length) + " cars")
             + (strategy.extraCars.includes("cargo") ? " with cargo" : "");
-        return day.visits.map(visit => ({ ...visit, group: day.kind.padEnd(10) + train }));
+        return day.visits.map(visit => ({ ...visit, kind: day.kind, group: day.kind.padEnd(10) + train }));
     })));
     const row = (name: string, visits: readonly Visit[]): string => {
         const ticks = visits.map(visit => visit.ticks);
@@ -347,12 +349,16 @@ const describeStations = (played: ReadonlyMap<string, readonly PlayedRun[]>): st
         .filter(([, visits]) => visits.length >= FEWEST_VISITS)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([name, visits]) => row(name, visits));
+    // Within one kind of line, because the kinds with the biggest crowds also have the most marks
+    const marks = ROUTE_KINDS.flatMap(kind => [true, false].map(marked =>
+        row(kind.padEnd(10) + (marked ? "with" : "without") + " waiting marks", stops.filter(stop => stop.kind === kind && stop.marked === marked))));
     const heading = ["visits", "median", "90%", "longest", "dwell", "over", "by"].map(cell => cell.padStart(8)).join("");
     return [
         "Ticks until a station settles, " + TICKS_PER_SECOND + " to a second, against the dwell in the timetable",
         "  " + "".padEnd(40) + heading,
         ...rows,
         row("all of them", stops),
+        ...marks,
     ].join("\n");
 };
 
