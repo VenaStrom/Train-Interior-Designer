@@ -4,7 +4,7 @@ import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ART_CELL, drawFurniture, drawLayout, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
+import { ART_CELL, drawBoost, drawFurniture, drawLayout, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
 import type { RunState } from "../run";
 import {
@@ -14,7 +14,7 @@ import {
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import type { Facing } from "../train";
 import {
-    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, STEP, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
@@ -31,6 +31,8 @@ const SMALLEST_CELL = ART_CELL;
 const TOP_MARGIN = 28;
 /** How strongly the solid edges of the pieces around the cursor are marked, against 1 for the piece under it. */
 const NEARBY_WALLS = 0.4;
+/** How strongly a cell is ringed when the piece under the cursor would help something put there, against 1 where it helps now. */
+const WOULD_HELP = 0.3;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
 export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
@@ -92,6 +94,19 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 ctx.globalAlpha = 0.55;
                 drawFurniture(ctx, now, tool, facing, TRAIN_X + hover.x, unit.offset + hover.y);
                 ctx.globalAlpha = 1;
+            }
+
+            // What the piece under the cursor does for the four cells beside it: a table for seats, a pole for empty floor
+            const pointed = ghost && tool !== "remove" ? tool : cellAt(unit.car, hover.x, hover.y);
+            const helps = pointed ? FURNITURE[pointed].helps : null;
+            for (const way of helps ? FACINGS : []) {
+                const x = hover.x + STEP[way][0];
+                const y = hover.y + STEP[way][1];
+                if (!inCar(unit.car.kind, x, y)) continue;
+                const beside = cellAt(unit.car, x, y);
+                const empty = !beside && canBuild(unit.car.kind, x, y);
+                const now = helps === "seats" ? beside !== null && FURNITURE[beside].sit : empty;
+                if (now || (helps === "seats" && empty)) drawBoost(ctx, view(), TRAIN_X + x, unit.offset + y, now ? 1 : WOULD_HELP);
             }
 
             // The edges nobody can step across: bright on the piece under the cursor, fainter on the eight around it

@@ -20,6 +20,7 @@ export const COLOURS = {
     selected: "#f2f2f2",
     hover: "#ffffff",
     wall: "#ff5252",
+    boost: "#5fd38d",
     marker: "#e0a93f",
     boarding: "#f2c14e",
     settled: "#e9e9e9",

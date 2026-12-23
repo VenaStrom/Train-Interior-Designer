@@ -157,6 +157,15 @@ const fillWalls = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKin
     }
 };
 
+/** Rings a cell that something beside it does good to. `strength` is 1 where it does so now, less where it only would. */
+export const drawBoost = (ctx: CanvasRenderingContext2D, view: View, gridX: number, gridY: number, strength = 1): void => {
+    const band = Math.max(2, Math.round(view.cell * 0.1));
+    ctx.globalAlpha = strength;
+    ctx.fillStyle = COLOURS.boost;
+    frameCells(ctx, view, gridX, gridY, 1, 1, -1 - band, -1);
+    ctx.globalAlpha = 1;
+};
+
 /** Marks the edges of a piece that nobody can step across. `strength` is 1 for the piece being pointed at, less for the ones around it. */
 export const drawWalls = (ctx: CanvasRenderingContext2D, view: View, kind: FurnitureKind, facing: Facing, gridX: number, gridY: number, strength = 1): void => {
     ctx.globalAlpha = strength;
