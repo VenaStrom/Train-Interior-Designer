@@ -138,6 +138,23 @@ describe("boarding", () => {
         expect(sim.layout.spots[sim.passengers[0]?.spot ?? -1]?.furniture).toBe("comfy");
     });
 
+    it("walks nine cells further for a comfy seat, which is worth ten, but not thirteen", () => {
+        /** What someone picks with a seat right inside the only open door, and a comfy one that many cells further in. */
+        const pickedWith = (further: number): FurnitureKind | null | undefined => {
+            const cars = [makeCar(1, "basic"), makeCar(2, "basic")];
+            // The seat is one step from the door in row 2. The second car starts thirteen rows after the first
+            const row = further + 1;
+            const [near, far] = [cars[0], cars[row < CARS.basic.length ? 0 : 1]];
+            if (!near || !far) throw new Error("The train has no cars");
+            near.cells[2 * TRAIN_WIDTH + 1] = "seat";
+            far.cells[row % (CARS.basic.length + 1) * TRAIN_WIDTH + CENTRE] = "comfy";
+            const sim = new StationSim(buildLayout({ locos: ["basic"], cars }, { side: "left", length: 12 }), [], crowdOf(1), makeRng(1));
+            return sim.layout.spots[sim.passengers[0]?.spot ?? -1]?.furniture;
+        };
+        expect(pickedWith(9)).toBe("comfy");
+        expect(pickedWith(13)).toBe("seat");
+    });
+
     it("lets a passenger past someone sitting in the way, who then sits down again", () => {
         const layout = buildLayout(starterTrain(), LONG);
         // Every seat is taken but one by the window, with neighbours all round it

@@ -3,7 +3,7 @@ import { shuffle } from "../rng";
 import type { Facing } from "../train";
 import { FACINGS, STEP } from "../train";
 import type { Layout } from "./layout";
-import { cellX, cellY } from "./layout";
+import { FLOOR_COST, cellX, cellY } from "./layout";
 import { UNREACHABLE, distanceField } from "./paths";
 
 /** The simulation moves in steps of a tenth of a second. */
@@ -23,8 +23,8 @@ const DOOR_COURTESY_ROWS = 3;
 const COURTESY_PATIENCE = 80;
 /** Ticks two people stay stuck behind each other before one shoves past. Only ever breaks a knot. */
 const SHOVE_PATIENCE = 50;
-/** How much nearer, in cells, a spot has to be to beat one that is a full point more comfortable. */
-const COMFORT_PULL = 100;
+/** How much nearer, in what the path there costs, a spot has to be to beat one that is a full point more comfortable: a hundred cells of open floor. */
+const COMFORT_PULL = 100 * FLOOR_COST;
 
 /**
  * - boarding: has a place and is walking to it. Someone who stood up to let another past is boarding again.

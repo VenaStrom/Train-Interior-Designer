@@ -10,12 +10,14 @@ export const GRID_WIDTH = TRAIN_WIDTH + 2 * PLATFORM_WIDTH;
 /** The grid column of the train's first column. */
 export const TRAIN_X = PLATFORM_WIDTH;
 
+/** What it costs a path to enter a cell of open floor, a door, a gangway or the platform. Every other cost is measured against it. */
+export const FLOOR_COST = 2;
 /** How many times worse than it really is a path counts a slow cell, so people keep to the aisle when there is one. */
 const AISLE_PULL = 2;
 
-/** What it costs a path to enter a cell with this in it. Open floor costs 1. */
+/** What it costs a path to enter a cell with this in it. */
 export const enterCostOf = (item: FurnitureKind | null): number =>
-    item && FURNITURE[item].slow > 1 ? Math.round(FURNITURE[item].slow * AISLE_PULL) : 1;
+    item && FURNITURE[item].slow > 1 ? Math.round(FURNITURE[item].slow * AISLE_PULL * FLOOR_COST) : FLOOR_COST;
 
 export const SEAT_COST = enterCostOf("seat");
 
@@ -56,6 +58,7 @@ export type Layout = {
     carOf: Int16Array;
     /** The cells a passenger can step to from each cell. A solid edge of a piece of furniture, like the back of a seat, takes the step across it away on both sides. */
     adjacent: number[][];
+    /** What a path pays to enter each cell. 0 where nobody can walk. */
     enterCost: Uint8Array;
     /** How many times longer a step into each cell takes than a step over open floor. */
     stepScale: number[];

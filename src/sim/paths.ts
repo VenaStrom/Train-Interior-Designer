@@ -16,7 +16,7 @@ export const distanceField = (layout: Layout, targets: readonly number[]): Uint1
         queue.push(target);
     }
 
-    // Costs are 1 or a small number, so relaxing from a plain queue settles quickly
+    // Costs are all small numbers, so relaxing from a plain queue settles quickly
     for (let head = 0; head < queue.length; head++) {
         const cell = queue[head] ?? -1;
         // Stepping from a neighbour into this cell costs what this cell costs to enter

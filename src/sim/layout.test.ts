@@ -5,7 +5,7 @@ import type { Car, Facing } from "../train";
 import { CENTRE, FACINGS, TRAIN_WIDTH, makeCar, starterTrain, trainLength } from "../train";
 import type { Side } from "./layout";
 import {
-    GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
+    FLOOR_COST, GRID_WIDTH, PLATFORM_WIDTH, SEAT_COST, SIDES, TRAIN_X,
     buildLayout, cellOf, cellX, cellY, enterCostOf, inspectTrain, isPlatformEdge,
 } from "./layout";
 
@@ -161,7 +161,7 @@ describe("walking", () => {
         expect(layout.stepScale[table]).toBe(FURNITURE.table.slow);
         expect(layout.enterCost[table]).toBe(enterCostOf("table"));
         expect(enterCostOf("table")).toBeGreaterThan(2 * SEAT_COST);
-        expect(enterCostOf(null)).toBe(1);
+        expect(enterCostOf(null)).toBe(FLOOR_COST);
     });
 
     it("lets people into a comfy seat across the table it faces", () => {
@@ -177,7 +177,7 @@ describe("walking", () => {
         expect([...layout.adjacent[seat] ?? []].sort()).toEqual([inTrain(FIRST, 2, 4), inTrain(FIRST, 1, 5), inTrain(FIRST, 3, 5)].sort());
         expect(layout.adjacent[inTrain(FIRST, 2, 6)]).not.toContain(seat);
         expect(layout.enterCost[seat]).toBe(SEAT_COST);
-        expect(layout.enterCost[inTrain(FIRST, 2, 6)]).toBe(1);
+        expect(layout.enterCost[inTrain(FIRST, 2, 6)]).toBe(FLOOR_COST);
     });
 
     it("puts the wall behind a seat whichever way it is turned", () => {
