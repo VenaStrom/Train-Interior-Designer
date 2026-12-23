@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+import { CARS, FURNITURE, LIGHTING, LOCOS } from "./catalogue";
+import { START_MONEY } from "./economy";
+import type { Store } from "./run";
+import {
+    MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, loadRun, moveCar, newRun,
+    offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay,
+} from "./run";
+
+const memoryStore = (): Store & { data: Map<string, string> } => {
+    const data = new Map<string, string>();
+    return {
+        data,
+        getItem: key => data.get(key) ?? null,
+        setItem: (key, value) => { data.set(key, value); },
+        removeItem: key => { data.delete(key); },
+    };
+};
+
+describe("a new run", () => {
+    it("starts with the starter train and the starting money", () => {
+        const run = newRun(7);
+        expect(run.money).toBe(START_MONEY);
+        expect(run.train.locos).toEqual(["basic"]);
+        expect(run.train.cars).toHaveLength(1);
+    });
+
+    it("offers the same routes for the same seed and month, and other ones the month after", () => {
+        const run = newRun(7);
+        expect(offersFor(run)).toEqual(offersFor(newRun(7)));
+        const first = offersFor(run).routes.map(route => route.name);
+        run.month = 1;
+        expect(offersFor(run).routes.map(route => route.name)).not.toEqual(first);
+    });
+
+    it("counts twelve days to the year", () => {
+        expect(dateOf(0)).toBe("Year 1, month 1");
+        expect(dateOf(11)).toBe("Year 1, month 12");
+        expect(dateOf(12)).toBe("Year 2, month 1");
+    });
+});
+
+describe("the workshop", () => {
+    it("sells furniture back for what it cost", () => {
+        const run = newRun(1);
+        expect(placeFurniture(run, 0, 0, 0, "comfy")).toBe(true);
+        expect(run.money).toBe(START_MONEY - FURNITURE.comfy.price);
+        expect(clearFurniture(run, 0, 0, 0)).toBe(true);
+        expect(run.money).toBe(START_MONEY);
+    });
+
+    it("charges only the difference when one thing replaces another", () => {
+        const run = newRun(1);
+        placeFurniture(run, 0, 0, 0, "seat");
+        placeFurniture(run, 0, 0, 0, "comfy");
+        expect(run.money).toBe(START_MONEY - FURNITURE.comfy.price);
+    });
+
+    it("will not build on a door, on a gangway end, or without the money", () => {
+        const run = newRun(1);
+        expect(placeFurniture(run, 0, 0, CARS.basic.doorRows[0] ?? -1, "seat")).toBe(false);
+        expect(placeFurniture(run, 0, 2, 0, "seat")).toBe(false);
+        run.money = FURNITURE.seat.price - 1;
+        expect(placeFurniture(run, 0, 0, 0, "seat")).toBe(false);
+        expect(run.money).toBe(FURNITURE.seat.price - 1);
+    });
+
+    it("buys cars up to the limit and never sells the last one", () => {
+        const run = newRun(1);
+        run.money = 100000;
+        while (buyCar(run, "basic")) { /* until refused */ }
+        expect(run.train.cars).toHaveLength(MAX_CARS);
+        expect(new Set(run.train.cars.map(car => car.id)).size).toBe(MAX_CARS);
+        while (sellCar(run, 0)) { /* until refused */ }
+        expect(run.train.cars).toHaveLength(1);
+    });
+
+    it("pays half the shell and all the furniture when a car is sold", () => {
+        const run = newRun(1);
+        run.money = CARS.basic.price + FURNITURE.seat.price;
+        buyCar(run, "basic");
+        placeFurniture(run, 1, 0, 0, "seat");
+        expect(run.money).toBe(0);
+        sellCar(run, 1);
+        expect(run.money).toBe(CARS.basic.price / 2 + FURNITURE.seat.price);
+    });
+
+    it("never sells the last locomotive", () => {
+        const run = newRun(1);
+        expect(sellLoco(run, 0)).toBe(false);
+        run.money = LOCOS.cargo.price;
+        expect(buyLoco(run, "cargo")).toBe(true);
+        expect(sellLoco(run, 0)).toBe(true);
+        expect(run.train.locos).toEqual(["cargo"]);
+    });
+
+    it("reorders cars for free and refuses to move one off the end", () => {
+        const run = newRun(1);
+        run.money = 5000;
+        buyCar(run, "cargo");
+        const before = run.money;
+        expect(moveCar(run, 1, -1)).toBe(true);
+        expect(run.train.cars.map(car => car.kind)).toEqual(["cargo", "basic"]);
+        expect(moveCar(run, 0, -1)).toBe(false);
+        expect(run.money).toBe(before);
+    });
+
+    it("charges for a change of lighting, except back to neutral", () => {
+        const run = newRun(1);
+        expect(setLighting(run, 0, "warm")).toBe(true);
+        expect(run.money).toBe(START_MONEY - LIGHTING.warm.price);
+        expect(setLighting(run, 0, "neutral")).toBe(true);
+        expect(run.money).toBe(START_MONEY - LIGHTING.warm.price);
+    });
+
+    it("keeps the ticket price whole and within its limits", () => {
+        const run = newRun(1);
+        setPrice(run, 12.6);
+        expect(run.price).toBe(13);
+        setPrice(run, -5);
+        expect(run.price).toBe(1);
+    });
+});
+
+describe("a day of the run", () => {
+    it("works on a copy of the train", () => {
+        const run = newRun(3);
+        const day = startDay(run);
+        expect(day.train).toEqual(run.train);
+        expect(day.train).not.toBe(run.train);
+    });
+
+    it("moves the money, the popularity and the month on when it ends", () => {
+        const run = newRun(3);
+        const day = startDay(run);
+        for (let guard = 0; !day.done && guard < 200000; guard++) {
+            if (day.sim.settledDown) day.depart();
+            else day.step();
+        }
+        expect(day.done).toBe(true);
+        const summary = day.summary();
+        finishDay(run, summary);
+        expect(run.money).toBe(START_MONEY + summary.net);
+        expect(run.popularity).toBe(summary.popularityAfter);
+        expect(run.month).toBe(1);
+    });
+
+    it("is bankrupt only below zero", () => {
+        const run = newRun(3);
+        run.money = 0;
+        expect(isBankrupt(run)).toBe(false);
+        run.money = -1;
+        expect(isBankrupt(run)).toBe(true);
+    });
+});
+
+describe("saving", () => {
+    it("loads back exactly what was saved", () => {
+        const store = memoryStore();
+        const run = newRun(9);
+        run.money = 5000;
+        buyCar(run, "subway");
+        placeFurniture(run, 1, 1, 1, "bunk");
+        setLighting(run, 1, "cold");
+        saveRun(store, run);
+        expect(loadRun(store)).toEqual(run);
+    });
+
+    it("has nothing to load before a save or after a clear", () => {
+        const store = memoryStore();
+        expect(loadRun(store)).toBeNull();
+        saveRun(store, newRun(9));
+        clearRun(store);
+        expect(loadRun(store)).toBeNull();
+    });
+
+    it("treats a damaged or outdated save as no save", () => {
+        const store = memoryStore();
+        saveRun(store, newRun(9));
+        const [key, text] = [...store.data.entries()][0] ?? ["", ""];
+
+        store.setItem(key, "{not json");
+        expect(loadRun(store)).toBeNull();
+
+        store.setItem(key, text.replace('"version":1', '"version":0'));
+        expect(loadRun(store)).toBeNull();
+
+        store.setItem(key, text.replace('"seat"', '"throne"'));
+        expect(loadRun(store)).toBeNull();
+    });
+});
