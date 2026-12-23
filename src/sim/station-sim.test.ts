@@ -212,6 +212,28 @@ describe("alighting", () => {
         expect(sim.depart().stuck).toEqual([]);
     });
 
+    it("takes as many times longer to climb across a table as the catalogue says", () => {
+        /** Ticks until someone boxed in by flower pots is off the train, when the one way out is over `inTheWay`. */
+        const ticksOut = (inTheWay: FurnitureKind | null): number => {
+            const car = makeCar(1, "basic");
+            const put = (x: number, y: number, kind: FurnitureKind | null): void => {
+                car.cells[y * TRAIN_WIDTH + x] = kind;
+            };
+            put(0, 5, "seat");
+            car.facing[5 * TRAIN_WIDTH] = "right";
+            put(0, 4, "plant");
+            put(0, 6, "plant");
+            put(1, 5, inTheWay);
+            const layout = buildLayout({ locos: ["basic"], cars: [car] }, LONG);
+            const [rider] = riders(layout, 1, 0);
+            if (!rider) throw new Error("There is no seat to ride in");
+            const sim = new StationSim(layout, [rider], [], makeRng(1));
+            while (rider.aboard && sim.tick < TICK_CAP) sim.step();
+            return sim.tick;
+        };
+        expect(ticksOut("table") - ticksOut(null)).toBe((FURNITURE.table.slow - 1) * BASE_STEP_TICKS);
+    });
+
     it("gets sleepers out of their bunks more slowly than people out of seats", () => {
         const ticksFor = (item: FurnitureKind): number => {
             const layout = buildLayout({ locos: ["basic"], cars: [fullCar(1, "basic", item)] }, LONG);
@@ -251,6 +273,46 @@ describe("a busy station", () => {
             }
         }
     }, 60_000);
+
+    it("keeps people waiting to board out of a doorway while someone is about to come out of it", () => {
+        // Nobody runs out of patience this early, so every step into a doorway has to be a polite one
+        const EARLY = 60;
+        const rude: string[] = [];
+        let waited = 0;
+        for (const seed of [1, 2, 3, 4]) {
+            const layout = buildLayout(starterTrain(), { side: "left", length: 30 });
+            const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(30, seed), makeRng(seed));
+            /** Each open door and the platform cell in front of it, by cell. */
+            const doorOf = new Map<number, number>();
+            for (const door of layout.openDoors) {
+                doorOf.set(door, door);
+                for (const other of layout.adjacent[door] ?? []) if (layout.tiles[other] === "platform") doorOf.set(other, door);
+            }
+            /** Someone still inside the door's car, on their way out, within three rows of it. */
+            const comingOut = (door: number): boolean => sim.passengers.some(p =>
+                p.state === "alighting" && p.aboard && layout.carOf[p.cell] === layout.carOf[door]
+                && Math.abs(Math.floor(p.cell / layout.width) - Math.floor(door / layout.width)) <= 3);
+
+            while (sim.tick < EARLY) {
+                const before = new Map(sim.passengers.map(p => [p, { cell: p.cell, aboard: p.aboard }]));
+                const whoWasAt = new Map(sim.passengers.filter(p => p.state !== "gone").map(p => [p.cell, p]));
+                const busy = new Set(layout.openDoors.filter(comingOut));
+                sim.step();
+                if (busy.size > 0 && sim.passengers.some(p => p.state === "boarding" && !p.aboard && p.blockedTicks > 0)) waited++;
+                for (const passenger of sim.passengers) {
+                    const was = before.get(passenger);
+                    const door = doorOf.get(passenger.cell);
+                    if (!was || was.aboard || was.cell === passenger.cell || door === undefined || passenger.state !== "boarding") continue;
+                    // Changing places with someone who has just stepped out is how the two get past each other
+                    if (whoWasAt.get(passenger.cell)?.cell === was.cell) continue;
+                    // Still coming out after the step as well, so it was not someone getting clear in the same tick
+                    if (busy.has(door) && comingOut(door)) rude.push(`seed ${seed} tick ${sim.tick}: passenger ${passenger.id} pushed into a doorway`);
+                }
+            }
+        }
+        expect(rude).toEqual([]);
+        expect(waited).toBeGreaterThan(0);
+    });
 
     it("works through a head-on meeting in a one-wide aisle behind a single door", () => {
         for (let seed = 1; seed <= 12; seed++) {

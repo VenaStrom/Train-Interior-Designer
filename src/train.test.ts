@@ -4,7 +4,7 @@ import { CARS, CAR_KINDS, FURNITURE, LOCOS } from "./catalogue";
 import type { Train } from "./train";
 import {
     CENTRE, MAX_SPEED, MIN_SPEED, TRAIN_WIDTH,
-    canBuild, carResale, cellAt, dailyUpkeep, furnitureValue, locoResale, makeCar, powerOf, speedFactor, starterTrain, trainLength, turned, unitsOf, weightOf,
+    canBuild, carResale, cellAt, dailyUpkeep, furnitureValue, locoResale, makeCar, potsNear, powerOf, speedFactor, starterTrain, trainLength, turned, unitsOf, wallsOf, weightOf,
 } from "./train";
 
 const trainOf = (locos: Train["locos"], ...cars: CarKind[]): Train => ({ locos, cars: cars.map((kind, i) => makeCar(i + 1, kind)) });
@@ -104,6 +104,36 @@ describe("facings", () => {
         expect(turned("forward", -1)).toBe("left");
         expect(turned("right", 2)).toBe("left");
         expect(turned("backward", 4)).toBe("backward");
+    });
+});
+
+describe("solid edges", () => {
+    it("turn with the piece: a seat's back is behind it whichever way it faces", () => {
+        expect(wallsOf("seat", "forward")).toEqual([[0, 1]]);
+        expect(wallsOf("seat", "right")).toEqual([[-1, 0]]);
+        expect(wallsOf("seat", "backward")).toEqual([[0, -1]]);
+        expect(wallsOf("seat", "left")).toEqual([[1, 0]]);
+    });
+
+    it("leave a comfy seat open only at the front, and a pole with none at all", () => {
+        expect(wallsOf("comfy", "forward")).toHaveLength(3);
+        expect(wallsOf("comfy", "forward")).not.toContainEqual([0, -1]);
+        expect(wallsOf("comfy", "right")).not.toContainEqual([1, 0]);
+        expect(wallsOf("pole", "forward")).toEqual([]);
+    });
+});
+
+describe("potsNear", () => {
+    it("counts the flower pots within reach, diagonals included, and can leave one cell out", () => {
+        const car = makeCar(1, "basic");
+        car.cells[5 * TRAIN_WIDTH] = "plant";
+        car.cells[7 * TRAIN_WIDTH + 4] = "plant";
+        car.cells[5 * TRAIN_WIDTH + 1] = "table";
+        expect(potsNear(car, 2, 5)).toBe(2);
+        expect(potsNear(car, 2, 3)).toBe(1);
+        expect(potsNear(car, 3, 5)).toBe(1);
+        expect(potsNear(car, 2, 5, 5 * TRAIN_WIDTH)).toBe(1);
+        expect(potsNear(car, 2, 10)).toBe(0);
     });
 });
 
