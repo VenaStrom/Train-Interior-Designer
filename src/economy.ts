@@ -27,6 +27,11 @@ export const LICENCE_GROWTH = 0.6;
 /** The fee is rounded to a whole number of these. */
 const LICENCE_ROUNDING = 100;
 
+/** Share of its price that anything sells for while the line is being restructured, furniture included. */
+export const RESTRUCTURING_RESALE = 0.4;
+/** What popularity loses, once, when debt puts the line into restructuring. */
+export const RESTRUCTURING_POPULARITY = 0.15;
+
 export const CLEANING_PER_PASSENGER = 1;
 /** Seconds late that nobody minds. */
 export const LATE_GRACE = 15;

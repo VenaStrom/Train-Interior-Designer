@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FurnitureKind } from "./catalogue";
 import { CARS, PLANT_BONUS, PLANT_LIMIT, PLANT_RADIUS, TABLE_BONUS } from "./catalogue";
-import { carTaken, helpedBy, helpersOf, reachOf, seatTaken, walledAround } from "./hints";
+import { carTaken, helpedBy, helpersOf, reachOf, restructuringNotice, seatTaken, walledAround } from "./hints";
+import { newRun, restructuringValue } from "./run";
 import { TRAIN_X, buildLayout, cellOf } from "./sim/layout";
 import type { Car, Facing } from "./train";
 import { TRAIN_WIDTH, makeCar } from "./train";
@@ -134,5 +135,22 @@ describe("what is said where someone is aboard overnight", () => {
         expect(seatTaken(3)).toContain("with 3 stops to go");
         expect(carTaken(1)).toContain("Someone is aboard this car");
         expect(carTaken(4)).toContain("4 people are aboard this car");
+    });
+});
+
+describe("what the banner says in restructuring", () => {
+    const at = (money: number): ReturnType<typeof restructuringNotice> => restructuringNotice({ ...newRun(1), money, restructuring: true });
+    const most = restructuringValue(newRun(1));
+
+    it("names the debt and what there is to sell, and offers no way out while it stands", () => {
+        const { text, wayOut } = at(-most);
+        expect(text).toContain("You owe " + most + ".");
+        expect(text).toContain("bring in " + most + ".");
+        expect(wayOut).toBeNull();
+    });
+
+    it("lets the player leave once the debt is paid, and close the line when it no longer can be", () => {
+        expect(at(0).wayOut).toBe("leave");
+        expect(at(-most - 1).wayOut).toBe("close");
     });
 });

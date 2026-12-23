@@ -1,6 +1,6 @@
 import type { DaySummary } from "./day";
 import type { RunState, Store } from "./run";
-import { clearRun, finishDay, loadRun, newRun, saveRun } from "./run";
+import { clearRun, finishDay, isBankrupt, loadRun, newRun, saveRun } from "./run";
 import { showMenu } from "./ui/menu";
 import type { StationOptions } from "./ui/station";
 import { showStation } from "./ui/station";
@@ -44,12 +44,15 @@ export class Game {
     workshop(): void {
         const run = this.run;
         if (!run) return this.menu();
+        // A run saved when nothing could save it any more ends here, however it is opened again
+        if (isBankrupt(run)) return this.over();
         this.show(root => showWorkshop(root, this, run));
     }
 
     station(options: StationOptions = {}): void {
         const run = this.run;
         if (!run) return this.menu();
+        if (run.restructuring) return this.workshop();
         this.show(root => showStation(root, this, run, options));
     }
 

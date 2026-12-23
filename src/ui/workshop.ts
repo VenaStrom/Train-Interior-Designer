@@ -1,9 +1,9 @@
 import type { FurnitureKind } from "../catalogue";
 import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "../catalogue";
 import { COLOURS } from "../colours";
-import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
+import { MAX_PRICE, MIN_PRICE, RESTRUCTURING_RESALE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
-import { carTaken, helpedBy, helpersOf, reachOf, seatTaken, walledAround } from "../hints";
+import { ONLY_SELLING, carTaken, helpedBy, helpersOf, reachOf, restructuringNotice, seatTaken, walledAround } from "../hints";
 import type { View } from "../render";
 import {
     ART_CELL, drawBoost, drawFigures, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, sleepingFigures, toCanvas, toGrid, unitLabel, zoomFrom,
@@ -12,14 +12,14 @@ import type { Route } from "../route";
 import { markedStops } from "../route";
 import type { RunState } from "../run";
 import {
-    MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, licenceNotice, moveCar, moveLoco, offersFor,
+    MAX_CARS, MAX_LOCOS, buyCar, buyLoco, carPays, clearFurniture, dateOf, leaveRestructuring, licenceNotice, locoPays, moveCar, moveLoco, offersFor,
     placeFurniture, sellCar, sellLoco, setLighting, setPrice, sleeperAt, sleepersIn, turnFurniture,
 } from "../run";
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import { scaleOf } from "../strip";
 import type { Facing } from "../train";
 import {
-    FACINGS, cellAt, carResale, canBuild, dailyUpkeep, facingAt, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, cellAt, canBuild, dailyUpkeep, facingAt, isDoor, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import { makeHistory, undoKey } from "../undo";
 import type { Tone } from "./dom";
@@ -45,7 +45,7 @@ const SPARE_HELP = 0.4;
 
 /** The workshop: buy and arrange the train, set the price, pick tomorrow's line. */
 export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() => void) => {
-    let tool: Tool = "seat";
+    let tool: Tool = run.restructuring ? "remove" : "seat";
     /** The way the next thing placed will face. */
     let facing: Facing = "forward";
     /** The cell under the cursor, to preview what a click would place. */
@@ -56,7 +56,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     let cell: number = START_CELL;
     const stepsOf = wheelSteps();
     let painting: "place" | "clear" | null = null;
-    let hint = "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
+    let hint = run.restructuring ? "Click furniture to sell it, or select a car or locomotive and sell it on the right." : "Pick something on the left and click a cell to place it. Drag to place a row. R turns it. Right-click removes.";
     const offers = offersFor(run);
     /** Paints the pictures on the route cards that are up now. */
     let drawStrips: (() => void)[] = [];
@@ -160,12 +160,31 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         refresh();
     };
 
+    /** Across the whole top bar while the run is in restructuring: what is owed, and the way out once there is one. */
+    const banner = (): HTMLElement => {
+        const { text, wayOut } = restructuringNotice(run);
+        const leave = (): void => {
+            if (!leaveRestructuring(run)) return;
+            game.save();
+            // Opened afresh, so that an undo cannot lead back into restructuring
+            game.workshop();
+        };
+        return el("div", { class: "banner" }, [
+            el("span", { class: "title", text: "RESTRUCTURING" }),
+            el("span", { class: "spacer", text }),
+            wayOut === "close"
+                ? button("Close the line", () => game.over(), { class: "primary" })
+                : button("Leave restructuring", leave, { class: "primary", disabled: wayOut === null }),
+        ]);
+    };
+
     const renderTop = (): void => {
         const slider = el("input");
         slider.type = "range";
         slider.min = String(MIN_PRICE);
         slider.max = String(MAX_PRICE);
         slider.value = String(run.price);
+        slider.disabled = run.restructuring;
         const shown = el("span", { class: "value", text: String(run.price) });
         slider.addEventListener("input", () => {
             setPrice(run, Number(slider.value));
@@ -184,21 +203,25 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
             el("span", { class: "spacer" }),
             el("div", { class: "line" }, [undoButton, redoButton, button("menu", () => game.menu())]),
-            button("Start the day", () => game.station(), { class: "primary", title: route()?.name }),
+            button("Start the day", () => game.station(), { class: "primary", disabled: run.restructuring, title: run.restructuring ? ONLY_SELLING : route()?.name }),
+            ...(run.restructuring ? [banner()] : []),
         );
     };
 
     const renderLeft = (): void => {
+        const barred = run.restructuring;
+        const resale = Math.round(RESTRUCTURING_RESALE * 100) + "% of its price";
+        const removeNote = "Sells furniture back at " + (barred ? resale : "full price") + ".";
         const pickTool = (next: Tool): void => {
             tool = next;
             renderLeft();
         };
         const tools = [
-            button("x  Remove", () => pickTool("remove"), { active: tool === "remove", title: "Sells furniture back at full price. Right-click does the same." }),
+            button("x  Remove", () => pickTool("remove"), { active: tool === "remove", title: removeNote + " Right-click does the same." }),
             ...FURNITURE_KINDS.map((kind, index) => {
                 const spec = FURNITURE[kind];
                 return button(spec.glyph + "  " + spec.name.padEnd(11) + money(spec.price).padStart(4), () => pickTool(kind), {
-                    active: tool === kind, title: spec.note + " Key " + (index + 1) + ".",
+                    active: tool === kind, disabled: barred, title: spec.note + " Key " + (index + 1) + ".",
                 });
             }),
         ];
@@ -209,7 +232,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             stock.push(button("+ " + spec.name.padEnd(12) + money(spec.price).padStart(4), () => {
                 if (buyCar(run, kind)) selected = layout.units.length;
                 refresh();
-            }, { disabled: run.money < spec.price || run.train.cars.length >= MAX_CARS, title: spec.note }));
+            }, { disabled: barred || run.money < spec.price || run.train.cars.length >= MAX_CARS, title: spec.note }));
             stock.push(note(spec.length + " long, " + spec.doorRows.length + (spec.doorRows.length === 1 ? " door pair, " : " door pairs, ")
                 + (spec.passthrough ? "walk-through" : "no way through"), "dim"));
         }
@@ -218,7 +241,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             stock.push(button("+ " + spec.name.padEnd(12) + money(spec.price).padStart(4), () => {
                 buyLoco(run, kind);
                 refresh();
-            }, { disabled: run.money < spec.price || run.train.locos.length >= MAX_LOCOS, title: spec.note }));
+            }, { disabled: barred || run.money < spec.price || run.train.locos.length >= MAX_LOCOS, title: spec.note }));
             stock.push(note("power " + spec.power + ", " + spec.length + " long, stacks at " + spec.stacking + "x", "dim"));
         }
 
@@ -232,12 +255,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("div", { class: "stack" }, tools),
             el("div", { class: "line" }, [
                 el("span", { class: "key", text: "facing: " }),
-                ...FACINGS.map(way => button(ARROW[way], () => turn(way), { active: facing === way, title: "Faces " + way + ". R turns a quarter." })),
+                ...FACINGS.map(way => button(ARROW[way], () => turn(way), { active: facing === way, disabled: barred, title: "Faces " + way + ". R turns a quarter." })),
             ]),
-            note(tool === "remove" ? "Sells furniture back at full price." : FURNITURE[tool].note),
+            note(tool === "remove" ? removeNote : FURNITURE[tool].note),
             heading("Rolling stock"),
             el("div", { class: "stack" }, stock),
-            note("Cars and locomotives sell for half. Furniture sells for what it cost."),
+            note(barred ? "Everything sells for " + resale + "." : "Cars and locomotives sell for half. Furniture sells for what it cost."),
         );
     };
 
@@ -253,9 +276,9 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 row("upkeep", money(spec.upkeep) + " a day"),
                 note(spec.note, "dim"),
                 el("div", { class: "line" }, [
-                    button("forward", () => { if (moveLoco(run, unit.index, -1)) selected--; refresh(); }, { disabled: unit.index === 0 }),
-                    button("back", () => { if (moveLoco(run, unit.index, 1)) selected++; refresh(); }, { disabled: unit.index === run.train.locos.length - 1 }),
-                    button("sell " + money(locoResale(unit.kind)), () => { sellLoco(run, unit.index); refresh(); }, { disabled: run.train.locos.length <= 1 }),
+                    button("forward", () => { if (moveLoco(run, unit.index, -1)) selected--; refresh(); }, { disabled: run.restructuring || unit.index === 0 }),
+                    button("back", () => { if (moveLoco(run, unit.index, 1)) selected++; refresh(); }, { disabled: run.restructuring || unit.index === run.train.locos.length - 1 }),
+                    button("sell " + money(locoPays(run, unit.kind)), () => { sellLoco(run, unit.index); refresh(); }, { disabled: run.train.locos.length <= 1 }),
                 ]),
             ];
         }
@@ -278,15 +301,15 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                     () => { setLighting(run, unit.index, kind); refresh(); },
                     {
                         active: unit.car.lighting === kind,
-                        disabled: unit.car.lighting !== kind && run.money < LIGHTING[kind].price,
+                        disabled: run.restructuring || unit.car.lighting !== kind && run.money < LIGHTING[kind].price,
                         title: "walking speed x" + LIGHTING[kind].speed + ", comfort " + (LIGHTING[kind].comfort >= 0 ? "+" : "") + LIGHTING[kind].comfort,
                     },
                 )),
             ]),
             el("div", { class: "line" }, [
-                button("forward", () => { if (moveCar(run, unit.index, -1)) selected--; refresh(); }, { disabled: unit.index === 0 }),
-                button("back", () => { if (moveCar(run, unit.index, 1)) selected++; refresh(); }, { disabled: unit.index === run.train.cars.length - 1 }),
-                button("sell " + money(carResale(unit.car)), () => {
+                button("forward", () => { if (moveCar(run, unit.index, -1)) selected--; refresh(); }, { disabled: run.restructuring || unit.index === 0 }),
+                button("back", () => { if (moveCar(run, unit.index, 1)) selected++; refresh(); }, { disabled: run.restructuring || unit.index === run.train.cars.length - 1 }),
+                button("sell " + money(carPays(run, unit.car)), () => {
                     const aboard = sleepersIn(run, unit.index).length;
                     if (aboard > 0) refuse(carTaken(aboard));
                     else if (sellCar(run, unit.index)) refresh();
@@ -371,7 +394,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             ...(offers.event
                 ? [el("div", { class: "row" }, [el("span", { class: "warn", text: offers.event.name + ". " }), offers.event.blurb])]
                 : [note("An ordinary day.", "dim")]),
-            note("Pick a line to run."),
+            note(run.restructuring ? "No line can be run until the debt is paid." : "Pick a line to run."),
             ...offers.routes.map(routeCard),
         );
         for (const drawStrip of drawStrips) drawStrip();
@@ -489,6 +512,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     };
     /** Turns what the cursor is on and takes up its facing, or with nothing under it turns what will be placed next. */
     const onTurn = (by: number): void => {
+        if (run.restructuring) return refuse(ONLY_SELLING);
         const unit = hover ? layout.units[hover.unit] : undefined;
         const sleeper = hover && unit?.type === "car" ? sleeperAt(run, unit.index, hover.x, hover.y) : undefined;
         if (sleeper) return refuse(seatTaken(sleeper.stops));
@@ -524,6 +548,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             return;
         }
         const kind = FURNITURE_KINDS[Number(event.key) - 1];
+        if (kind && run.restructuring) return refuse(ONLY_SELLING);
         if (kind) tool = kind;
         else if (event.key === "x" || event.key === "0") tool = "remove";
         else return;

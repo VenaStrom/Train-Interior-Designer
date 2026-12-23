@@ -5,6 +5,9 @@
  */
 import type { FurnitureKind } from "./catalogue";
 import { FURNITURE, PLANT_LIMIT, PLANT_RADIUS } from "./catalogue";
+import { RESTRUCTURING_RESALE } from "./economy";
+import type { RunState } from "./run";
+import { canBeSaved, restructuringValue } from "./run";
 import type { Car, Facing } from "./train";
 import { FACINGS, STEP, TRAIN_WIDTH, canBuild, cellAt, facingAt, inCar, potsNear } from "./train";
 
@@ -27,6 +30,22 @@ export const seatTaken = (stops: number): string =>
 /** Why a car with this many people aboard overnight cannot be sold. */
 export const carTaken = (people: number): string =>
     (people === 1 ? "Someone is" : people + " people are") + " aboard this car overnight. It cannot be sold until they get off.";
+
+/** Why nothing can be bought, built or run while the line is being restructured. */
+export const ONLY_SELLING = "The line is being restructured. Things can only be sold until the debt is paid.";
+
+/** What the banner says while the line is being restructured, and which way out there is: none until the debt is paid. */
+export const restructuringNotice = (run: RunState): { text: string; wayOut: "leave" | "close" | null } => {
+    const figure = (amount: number): string => amount.toLocaleString("en-GB");
+    if (run.money >= 0) return { text: "The debt is paid. Leave restructuring to build and run trains again.", wayOut: "leave" };
+    const owed = "You owe " + figure(-run.money) + ". ";
+    if (!canBeSaved(run)) return { text: owed + "What is left to sell cannot cover it. Undo a sale, or close the line.", wayOut: "close" };
+    return {
+        text: owed + "Until it is paid you can only sell, and everything sells for " + Math.round(RESTRUCTURING_RESALE * 100)
+            + "% of its price. All there is to sell would bring in " + figure(restructuringValue(run)) + ".",
+        wayOut: null,
+    };
+};
 
 /** The block a piece at this cell reaches, cut off at the walls of its car. Only a flower pot has one. */
 export const reachOf = (car: Car, x: number, y: number, piece: FurnitureKind): Block | null => {

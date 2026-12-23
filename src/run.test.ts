@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CARS, FURNITURE, LIGHTING, LOCOS } from "./catalogue";
-import { START_MONEY, licenceFee } from "./economy";
+import { MIN_POPULARITY, RESTRUCTURING_POPULARITY, RESTRUCTURING_RESALE, START_MONEY, licenceFee } from "./economy";
 import type { DaySummary, Overnight } from "./day";
 import type { RunState, Store } from "./run";
 import {
-    MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, licenceNotice, loadRun, moneyMoved, moveCar, newRun,
-    offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay, turnFurniture,
+    MAX_CARS, buyCar, buyLoco, canBeSaved, carPays, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, lasted, leaveRestructuring,
+    licenceNotice, loadRun, locoPays, moneyMoved, moveCar, moveLoco, newRun, offersFor, placeFurniture, restructuringValue, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay, turnFurniture,
 } from "./run";
 import { placeOf } from "./sim/layout";
 import { TRAIN_WIDTH, facingAt } from "./train";
@@ -288,12 +288,153 @@ describe("a day of the run", () => {
         expect(at(12, 0).text).toContain(licenceFee(2).toLocaleString("en-GB"));
     });
 
-    it("is bankrupt only below zero", () => {
-        const run = newRun(3);
+});
+
+/** A summary of a day that made this much, for booking without playing one. */
+const dayThatMade = (run: RunState, net: number): DaySummary => ({ ...startDay(run).summary(), net, popularityAfter: 0.5, overnight: [] });
+
+/** A run with a second car and locomotive, in debt after its last day. */
+const inDebt = (debt: number): RunState => {
+    const run = newRun(1);
+    run.money = 10000;
+    buyCar(run, "subway");
+    placeFurniture(run, 1, 0, 0, "comfy");
+    buyLoco(run, "cargo");
+    run.money = 0;
+    finishDay(run, dayThatMade(run, -debt));
+    return run;
+};
+
+const share = (price: number): number => Math.round(price * RESTRUCTURING_RESALE);
+
+/** What there is to sell in the run above: the dearer of each vehicle, and all the furniture. */
+const ALL_OF_IT = share(LOCOS.cargo.price) + share(CARS.subway.price) + share(FURNITURE.comfy.price) + 16 * share(FURNITURE.seat.price);
+
+describe("restructuring", () => {
+    it("begins when a day ends in debt, and costs popularity once", () => {
+        const run = inDebt(100);
+        expect([run.money, run.restructuring]).toEqual([-100, true]);
+        expect(run.popularity).toBeCloseTo(0.5 - RESTRUCTURING_POPULARITY);
+        expect(inDebt(0).restructuring).toBe(false);
+        expect(inDebt(0).popularity).toBe(0.5);
+    });
+
+    it("begins when it is the licence that leaves the debt, after a day that made money", () => {
+        const run = newRun(1);
+        run.month = 11;
+        run.money = licenceFee(1) - 150;
+        finishDay(run, dayThatMade(run, 100));
+        expect([run.money, run.restructuring]).toEqual([-50, true]);
+    });
+
+    it("never takes popularity below its floor", () => {
+        const run = newRun(1);
         run.money = 0;
-        expect(isBankrupt(run)).toBe(false);
-        run.money = -1;
+        finishDay(run, { ...dayThatMade(run, -1), popularityAfter: MIN_POPULARITY });
+        expect([run.restructuring, run.popularity]).toEqual([true, MIN_POPULARITY]);
+    });
+
+    it("allows nothing but selling", () => {
+        const run = inDebt(100);
+        // Even with the money for it, until the player has left restructuring
+        run.money = 5000;
+        const before = structuredClone(run);
+        expect(buyCar(run, "basic")).toBe(false);
+        expect(buyLoco(run, "basic")).toBe(false);
+        expect(placeFurniture(run, 0, 0, 0, "walkway")).toBe(false);
+        expect(placeFurniture(run, 0, 0, 3, "seat", "left")).toBe(false);
+        expect(turnFurniture(run, 0, 0, 3)).toBeNull();
+        expect(setLighting(run, 0, "warm")).toBe(false);
+        expect(moveCar(run, 0, 1)).toBe(false);
+        expect(moveLoco(run, 0, 1)).toBe(false);
+        setPrice(run, 20);
+        expect(() => startDay(run)).toThrow();
+        expect(run).toEqual(before);
+    });
+
+    it("sells everything for the same low share of its price, as the labels say", () => {
+        const run = inDebt(500);
+        expect(clearFurniture(run, 0, 0, 3)).toBe(true);
+        expect(run.money).toBe(-500 + share(FURNITURE.seat.price));
+        run.money = 0;
+        const [, car] = run.train.cars;
+        if (!car) throw new Error("The run has no second car");
+        const pays = carPays(run, car);
+        expect(pays).toBe(share(CARS.subway.price) + share(FURNITURE.comfy.price));
+        expect(sellCar(run, 1)).toBe(true);
+        expect(run.money).toBe(pays);
+        expect(locoPays(run, "cargo")).toBe(share(LOCOS.cargo.price));
+        expect(sellLoco(run, 1)).toBe(true);
+        expect(run.money).toBe(pays + share(LOCOS.cargo.price));
+    });
+
+    it("can be left only once the debt is paid, and then play goes on as usual", () => {
+        const run = inDebt(200);
+        expect(leaveRestructuring(run)).toBe(false);
+        expect(run.restructuring).toBe(true);
+        sellCar(run, 1);
+        expect(run.money).toBeGreaterThanOrEqual(0);
+        expect(leaveRestructuring(run)).toBe(true);
+        expect(leaveRestructuring(run)).toBe(false);
+        const before = run.money;
+        clearFurniture(run, 0, 0, 3);
+        expect(run.money).toBe(before + FURNITURE.seat.price);
+        expect(placeFurniture(run, 0, 0, 3, "seat")).toBe(true);
+        expect(() => startDay(run)).not.toThrow();
+    });
+
+    it("can come again after a later day", () => {
+        const run = inDebt(200);
+        sellCar(run, 1);
+        leaveRestructuring(run);
+        finishDay(run, dayThatMade(run, -run.money - 1));
+        expect(run.restructuring).toBe(true);
+    });
+
+    it("knows the most it could raise, which is what selling it all brings in", () => {
+        const run = inDebt(100);
+        expect(restructuringValue(run)).toBe(ALL_OF_IT);
+        sellLoco(run, 1);
+        sellCar(run, 1);
+        for (let y = 0; y < CARS.basic.length; y++) {
+            for (let x = 0; x < TRAIN_WIDTH; x++) clearFurniture(run, 0, x, y);
+        }
+        expect(run.money).toBe(-100 + ALL_OF_IT);
+        expect(restructuringValue(run)).toBe(0);
+    });
+
+    it("counts out the seat of someone aboard overnight and the shell of their car, but not the other seats in it", () => {
+        const run = inDebt(100);
+        run.overnight = [sleeper({ carId: 2, cell: 0 })];
+        // Their car is the dearer one, and it is now the one that stays
+        expect(restructuringValue(run)).toBe(ALL_OF_IT - share(FURNITURE.comfy.price) - share(CARS.subway.price) + share(CARS.basic.price));
+        run.overnight.push(sleeper());
+        expect(restructuringValue(run)).toBe(share(LOCOS.cargo.price) + 15 * share(FURNITURE.seat.price));
+        expect(clearFurniture(run, 0, 0, 3)).toBe(false);
+        expect(sellCar(run, 0)).toBe(false);
+        expect(clearFurniture(run, 0, 1, 3)).toBe(true);
+    });
+
+    it("is skipped, and the run over, when selling everything would not cover the debt", () => {
+        const saved = inDebt(ALL_OF_IT);
+        expect([canBeSaved(saved), isBankrupt(saved), saved.restructuring]).toEqual([true, false, true]);
+        const lost = inDebt(ALL_OF_IT + 1);
+        expect([canBeSaved(lost), isBankrupt(lost), lost.restructuring]).toEqual([false, true, false]);
+        expect(isBankrupt(newRun(1))).toBe(false);
+    });
+
+    it("can be lost inside, by selling the cheaper of two vehicles and keeping the dearer", () => {
+        const run = inDebt(ALL_OF_IT);
+        sellLoco(run, 0);
         expect(isBankrupt(run)).toBe(true);
+    });
+});
+
+describe("how long a run lasted", () => {
+    it("is said in years and months, leaving out what there is none of", () => {
+        expect([0, 1, 7, 12, 13, 24, 38].map(lasted)).toEqual([
+            "no time at all", "1 month", "7 months", "1 year", "1 year and 1 month", "2 years", "3 years and 2 months",
+        ]);
     });
 });
 
@@ -327,10 +468,13 @@ describe("saving", () => {
         store.setItem(key, "{not json");
         expect(loadRun(store)).toBeNull();
 
-        store.setItem(key, text.replace('"version":3', '"version":0'));
+        store.setItem(key, text.replace(/"version":\d+/, '"version":0'));
         expect(loadRun(store)).toBeNull();
 
         store.setItem(key, text.replace('"seat"', '"throne"'));
+        expect(loadRun(store)).toBeNull();
+
+        store.setItem(key, text.replace('"restructuring":false', '"restructuring":"maybe"'));
         expect(loadRun(store)).toBeNull();
 
         store.setItem(key, text.replace('"forward"', '"sideways"'));
@@ -352,6 +496,23 @@ describe("saving", () => {
         expect(load(undefined)).toBeNull();
     });
 
+    it("keeps a run in restructuring there across a reload", () => {
+        const store = memoryStore();
+        const run = inDebt(100);
+        saveRun(store, run);
+        expect(loadRun(store)).toEqual(run);
+    });
+
+    it("brings a save from before restructuring up to date, in it only where there is a debt", () => {
+        for (const money of [500, -10]) {
+            const store = memoryStore();
+            const run = { ...newRun(9), money };
+            const { restructuring: _, ...old } = { ...run, version: 3 };
+            saveRun(store, old as RunState);
+            expect(loadRun(store)).toEqual({ ...run, restructuring: money < 0 });
+        }
+    });
+
     it("brings a save from before anyone stayed aboard up to date", () => {
         const store = memoryStore();
         const run = newRun(9);
@@ -360,6 +521,7 @@ describe("saving", () => {
         const old = JSON.parse(text) as Partial<RunState>;
         old.version = 2;
         delete old.overnight;
+        delete old.restructuring;
         store.setItem(key, JSON.stringify(old));
         expect(loadRun(store)).toEqual(run);
     });
@@ -369,9 +531,10 @@ describe("saving", () => {
         const run = newRun(9);
         saveRun(store, run);
         const [key, text] = [...store.data.entries()][0] ?? ["", ""];
-        const old = JSON.parse(text) as { version: number; overnight?: unknown; train: { cars: { facing?: unknown }[] } };
+        const old = JSON.parse(text) as { version: number; overnight?: unknown; restructuring?: unknown; train: { cars: { facing?: unknown }[] } };
         old.version = 1;
         delete old.overnight;
+        delete old.restructuring;
         for (const car of old.train.cars) delete car.facing;
         store.setItem(key, JSON.stringify(old));
         expect(loadRun(store)).toEqual(run);

@@ -116,6 +116,17 @@ describe("the workshop's history", () => {
         while (history.redo()) seatIsKept();
     });
 
+    it("takes back a sale made in restructuring, and nothing of the debt", () => {
+        const run = newRun(1);
+        run.money = -100;
+        run.restructuring = true;
+        const history = makeHistory(run);
+        clearFurniture(run, 0, 0, 3);
+        history.settle();
+        expect(history.undo()).toBe(true);
+        expect([run.money, run.restructuring, run.train.cars[0]?.cells[15]]).toEqual([-100, true, "seat"]);
+    });
+
     it("cannot be spoiled by what happens to the run after an undo", () => {
         const run = newRun(1);
         const history = makeHistory(run);

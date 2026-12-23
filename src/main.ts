@@ -13,6 +13,9 @@ if (!root) throw new Error("The page has no #app to draw in");
  * ?demo=workshop, ?demo=station&skip=200&upright, ?demo=summary, each with an optional &seed=.
  * ?demo=morning plays a day and opens the workshop on the morning after, with whoever stayed aboard in their seats.
  * ?demo=parts opens the workshop on a train with every part in it, and &parts puts that train into the others.
+ * &month= and &money= start any of them that many months in, with that much: ?demo=summary&month=11&money=3000 shows a
+ * licence being renewed, and ?demo=morning&parts&month=11&money=1000 opens the workshop in restructuring.
+ * ?demo=over plays a day and shows the end of the run.
  */
 const params = new URLSearchParams(window.location.search);
 const demo = params.get("demo");
@@ -52,8 +55,13 @@ if (demo) {
     const seed = Number(params.get("seed") ?? 1);
     if (demo === "parts" || params.has("parts")) useShowcase(seed);
     else game.begin(seed);
+    if (game.run && (params.has("month") || params.has("money"))) {
+        game.run.month = Number(params.get("month") ?? game.run.month);
+        game.run.money = Number(params.get("money") ?? game.run.money);
+        game.workshop();
+    }
     if (demo === "station") game.station({ skip: Number(params.get("skip") ?? 0), upright: params.has("upright") });
-    else if ((demo === "summary" || demo === "morning") && game.run) {
+    else if ((demo === "summary" || demo === "morning" || demo === "over") && game.run) {
         const day = startDay(game.run);
         for (let guard = 0; !day.done && guard < 500000; guard++) {
             if (day.sim.settledDown) day.depart();
@@ -61,6 +69,7 @@ if (demo) {
         }
         game.summary(day.summary());
         if (demo === "morning") game.workshop();
+        if (demo === "over") game.over();
     }
 }
 else game.menu();
