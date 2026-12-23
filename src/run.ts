@@ -102,9 +102,19 @@ export const buyCar = (run: RunState, kind: CarKind): boolean => {
     return true;
 };
 
+/** Everyone who is aboard overnight in a car. It cannot be sold from under them. */
+export const sleepersIn = (run: RunState, carIndex: number): Overnight[] => {
+    const id = run.train.cars[carIndex]?.id;
+    return run.overnight.filter(person => person.carId === id);
+};
+
+/** Whoever is aboard overnight in a cell. What they sit in stays as it is until they get off. */
+export const sleeperAt = (run: RunState, carIndex: number, x: number, y: number): Overnight | undefined =>
+    sleepersIn(run, carIndex).find(person => person.cell === y * TRAIN_WIDTH + x);
+
 export const sellCar = (run: RunState, index: number): boolean => {
     const car = run.train.cars[index];
-    if (!car || run.train.cars.length <= 1) return false;
+    if (!car || run.train.cars.length <= 1 || sleepersIn(run, index).length > 0) return false;
     run.money += carResale(car);
     run.train.cars.splice(index, 1);
     return true;
@@ -145,7 +155,7 @@ export const moveLoco = (run: RunState, index: number, by: number): boolean => m
  */
 export const placeFurniture = (run: RunState, carIndex: number, x: number, y: number, kind: FurnitureKind, facing: Facing = "forward"): boolean => {
     const car = run.train.cars[carIndex];
-    if (!car || !canBuild(car.kind, x, y)) return false;
+    if (!car || !canBuild(car.kind, x, y) || sleeperAt(run, carIndex, x, y)) return false;
     const old = cellAt(car, x, y);
     if (old === kind && facingAt(car, x, y) === facing) return false;
     const cost = FURNITURE[kind].price - (old ? FURNITURE[old].price : 0);
@@ -156,10 +166,10 @@ export const placeFurniture = (run: RunState, carIndex: number, x: number, y: nu
     return true;
 };
 
-/** Turns what is in a cell a quarter clockwise, or the other way for a negative `by`. Returns the way it now faces, or null when the cell is empty. */
+/** Turns what is in a cell a quarter clockwise, or the other way for a negative `by`. Returns the way it now faces, or null when the cell is empty or someone is sitting in it. */
 export const turnFurniture = (run: RunState, carIndex: number, x: number, y: number, by = 1): Facing | null => {
     const car = run.train.cars[carIndex];
-    if (!car || !cellAt(car, x, y)) return null;
+    if (!car || !cellAt(car, x, y) || sleeperAt(run, carIndex, x, y)) return null;
     const facing = turned(facingAt(car, x, y), by);
     car.facing[y * TRAIN_WIDTH + x] = facing;
     return facing;
@@ -168,7 +178,7 @@ export const turnFurniture = (run: RunState, carIndex: number, x: number, y: num
 export const clearFurniture = (run: RunState, carIndex: number, x: number, y: number): boolean => {
     const car = run.train.cars[carIndex];
     const old = car ? cellAt(car, x, y) : null;
-    if (!car || !old) return false;
+    if (!car || !old || sleeperAt(run, carIndex, x, y)) return false;
     run.money += FURNITURE[old].price;
     car.cells[y * TRAIN_WIDTH + x] = null;
     car.facing[y * TRAIN_WIDTH + x] = "forward";

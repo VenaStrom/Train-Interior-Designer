@@ -1,6 +1,7 @@
 /**
  * What the workshop points out about the piece under the cursor: which cells it does good to, how far it
- * reaches, what does good to it, and which edges nobody can step across. Worked out here, apart from the drawing, so it can be tested.
+ * reaches, what does good to it, and which edges nobody can step across. And why it turns the player down where
+ * someone is aboard. Worked out here, apart from the drawing, so it can be tested.
  */
 import type { FurnitureKind } from "./catalogue";
 import { FURNITURE, PLANT_LIMIT, PLANT_RADIUS } from "./catalogue";
@@ -18,6 +19,14 @@ export type Block = { x: number; y: number; across: number; along: number };
 
 /** A piece with solid edges near the cursor. `pointed` is the one right under it. */
 export type Walled = { x: number; y: number; kind: FurnitureKind; facing: Facing; pointed: boolean };
+
+/** Why nothing can be done to what someone aboard overnight sits in, given the stops they still want to go. */
+export const seatTaken = (stops: number): string =>
+    "Someone is aboard here with " + stops + (stops === 1 ? " stop" : " stops") + " to go. Their seat stays as it is until they get off.";
+
+/** Why a car with this many people aboard overnight cannot be sold. */
+export const carTaken = (people: number): string =>
+    (people === 1 ? "Someone is" : people + " people are") + " aboard this car overnight. It cannot be sold until they get off.";
 
 /** The block a piece at this cell reaches, cut off at the walls of its car. Only a flower pot has one. */
 export const reachOf = (car: Car, x: number, y: number, piece: FurnitureKind): Block | null => {

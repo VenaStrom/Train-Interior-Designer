@@ -159,6 +159,53 @@ describe("the workshop", () => {
     });
 });
 
+describe("the workshop with someone aboard overnight", () => {
+    /** The starter car with someone in its first seat, a second car behind it, and money for anything. */
+    const occupied = (): RunState => {
+        const run = newRun(1);
+        run.money = 5000;
+        buyCar(run, "basic");
+        run.overnight = [sleeper()];
+        return run;
+    };
+
+    it("will not remove, replace or turn what they sit in, and takes no money for trying", () => {
+        const run = occupied();
+        const before = structuredClone(run);
+        expect(clearFurniture(run, 0, 0, 3)).toBe(false);
+        expect(placeFurniture(run, 0, 0, 3, "comfy")).toBe(false);
+        expect(placeFurniture(run, 0, 0, 3, "seat", "left")).toBe(false);
+        expect(turnFurniture(run, 0, 0, 3)).toBeNull();
+        expect(run).toEqual(before);
+    });
+
+    it("leaves every other seat free to change, and the same cell of another car", () => {
+        const run = occupied();
+        expect(clearFurniture(run, 0, 1, 3)).toBe(true);
+        expect(turnFurniture(run, 0, 3, 3)).toBe("right");
+        expect(placeFurniture(run, 1, 0, 3, "comfy")).toBe(true);
+        expect(clearFurniture(run, 1, 0, 3)).toBe(true);
+    });
+
+    it("will not sell their car, wherever it has been moved to", () => {
+        const run = occupied();
+        const before = structuredClone(run);
+        expect(sellCar(run, 0)).toBe(false);
+        expect(run).toEqual(before);
+        expect(moveCar(run, 0, 1)).toBe(true);
+        expect(sellCar(run, 1)).toBe(false);
+        expect(clearFurniture(run, 1, 0, 3)).toBe(false);
+        expect(sellCar(run, 0)).toBe(true);
+    });
+
+    it("frees everything again once they are gone", () => {
+        const run = occupied();
+        run.overnight = [];
+        expect(clearFurniture(run, 0, 0, 3)).toBe(true);
+        expect(sellCar(run, 0)).toBe(true);
+    });
+});
+
 describe("a day of the run", () => {
     it("works on a copy of the train", () => {
         const run = newRun(3);

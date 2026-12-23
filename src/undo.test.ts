@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyCar, clearFurniture, newRun, placeFurniture, setPrice, turnFurniture } from "./run";
+import { buyCar, clearFurniture, moveCar, newRun, placeFurniture, setPrice, sleeperAt, turnFurniture } from "./run";
 import { makeHistory, undoKey } from "./undo";
 
 describe("the workshop's history", () => {
@@ -90,6 +90,30 @@ describe("the workshop's history", () => {
         expect(run.aboard).toEqual([{ seat: 4 }]);
         history.undo();
         expect("aboard" in run).toBe(false);
+    });
+
+    it("never frees the seat of someone aboard overnight, back or forth", () => {
+        const run = newRun(1);
+        run.money = 5000;
+        run.overnight = [{ carId: 1, cell: 15, stops: 2, price: 8, fare: 8, willingness: 12, stepTicks: 4, comfort: 0.1, drowsy: 1 }];
+        const history = makeHistory(run);
+        const steps = [
+            (): unknown => clearFurniture(run, 0, 0, 3), (): unknown => clearFurniture(run, 0, 1, 3),
+            (): unknown => buyCar(run, "basic"), (): unknown => moveCar(run, 0, 1),
+        ];
+        const seatIsKept = (): void => {
+            const at = run.train.cars.findIndex(car => car.id === 1);
+            expect(run.train.cars[at]?.cells[15]).toBe("seat");
+            expect(sleeperAt(run, at, 0, 3)).toBeDefined();
+            expect(clearFurniture(run, at, 0, 3)).toBe(false);
+        };
+        for (const step of steps) {
+            step();
+            history.settle();
+            seatIsKept();
+        }
+        while (history.undo()) seatIsKept();
+        while (history.redo()) seatIsKept();
     });
 
     it("cannot be spoiled by what happens to the run after an undo", () => {

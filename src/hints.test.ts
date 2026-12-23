@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FurnitureKind } from "./catalogue";
 import { CARS, PLANT_BONUS, PLANT_LIMIT, PLANT_RADIUS, TABLE_BONUS } from "./catalogue";
-import { helpedBy, helpersOf, reachOf, walledAround } from "./hints";
+import { carTaken, helpedBy, helpersOf, reachOf, seatTaken, walledAround } from "./hints";
 import { TRAIN_X, buildLayout, cellOf } from "./sim/layout";
 import type { Car, Facing } from "./train";
 import { TRAIN_WIDTH, makeCar } from "./train";
@@ -125,5 +125,14 @@ describe("the solid edges round the cursor", () => {
 
     it("does not look outside the car", () => {
         expect(walledAround(carWith([0, 0, "seat"]), 0, 0, null)).toEqual([{ x: 0, y: 0, kind: "seat", facing: "forward", pointed: true }]);
+    });
+});
+
+describe("what is said where someone is aboard overnight", () => {
+    it("counts their stops and the people in a car", () => {
+        expect(seatTaken(1)).toContain("with 1 stop to go");
+        expect(seatTaken(3)).toContain("with 3 stops to go");
+        expect(carTaken(1)).toContain("Someone is aboard this car");
+        expect(carTaken(4)).toContain("4 people are aboard this car");
     });
 });

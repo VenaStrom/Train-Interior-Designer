@@ -3,7 +3,7 @@ import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, 
 import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
-import { helpedBy, helpersOf, reachOf, walledAround } from "../hints";
+import { carTaken, helpedBy, helpersOf, reachOf, seatTaken, walledAround } from "../hints";
 import type { View } from "../render";
 import { ART_CELL, drawBoost, drawFurniture, drawHelper, drawLayout, drawReach, drawWalls, pickUnit, toCanvas, toGrid, unitLabel, zoomFrom } from "../render";
 import type { Route } from "../route";
@@ -11,7 +11,7 @@ import { markedStops } from "../route";
 import type { RunState } from "../run";
 import {
     MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, moveCar, moveLoco, offersFor,
-    placeFurniture, sellCar, sellLoco, setLighting, setPrice, turnFurniture,
+    placeFurniture, sellCar, sellLoco, setLighting, setPrice, sleeperAt, sleepersIn, turnFurniture,
 } from "../run";
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import { scaleOf } from "../strip";
@@ -99,7 +99,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         const unit = hover ? layout.units[hover.unit] : undefined;
         if (hover && unit?.type === "car") {
             // A faint copy of what a click here would place, so its facing shows before it is bought
-            const ghost = tool !== "remove" && !painting && canBuild(unit.car.kind, hover.x, hover.y)
+            const ghost = tool !== "remove" && !painting && canBuild(unit.car.kind, hover.x, hover.y) && !sleeperAt(run, unit.index, hover.x, hover.y)
                 && !(cellAt(unit.car, hover.x, hover.y) === tool && facingAt(unit.car, hover.x, hover.y) === facing);
             if (ghost && tool !== "remove") {
                 ctx.globalAlpha = 0.55;
@@ -281,7 +281,11 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
             el("div", { class: "line" }, [
                 button("forward", () => { if (moveCar(run, unit.index, -1)) selected--; refresh(); }, { disabled: unit.index === 0 }),
                 button("back", () => { if (moveCar(run, unit.index, 1)) selected++; refresh(); }, { disabled: unit.index === run.train.cars.length - 1 }),
-                button("sell " + money(carResale(unit.car)), () => { sellCar(run, unit.index); refresh(); }, { disabled: run.train.cars.length <= 1 }),
+                button("sell " + money(carResale(unit.car)), () => {
+                    const aboard = sleepersIn(run, unit.index).length;
+                    if (aboard > 0) refuse(carTaken(aboard));
+                    else if (sellCar(run, unit.index)) refresh();
+                }, { disabled: run.train.cars.length <= 1 }),
             ]),
         ];
     };
@@ -400,6 +404,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         );
     };
 
+    /** Says in the hint line why the player cannot do that. */
+    const refuse = (why: string): void => {
+        hint = why;
+        showHint("bad");
+    };
+
     const under = (event: MouseEvent): ReturnType<typeof pickUnit> => {
         const box = canvas.getBoundingClientRect();
         const [gridX, gridY] = toGrid(view(), event.clientX - box.left, event.clientY - box.top);
@@ -411,7 +421,11 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         if (!unit) return "";
         if (unit.type === "loco") return LOCOS[unit.kind].name + ". " + LOCOS[unit.kind].note;
         const item = cellAt(unit.car, picked.x, picked.y);
-        if (item) return FURNITURE[item].name + (FURNITURE[item].sit ? ", facing " + facingAt(unit.car, picked.x, picked.y) : "") + ". " + FURNITURE[item].note;
+        const sleeper = sleeperAt(run, unit.index, picked.x, picked.y);
+        if (item) {
+            return FURNITURE[item].name + (FURNITURE[item].sit ? ", facing " + facingAt(unit.car, picked.x, picked.y) : "") + ". "
+                + (sleeper ? seatTaken(sleeper.stops) : FURNITURE[item].note);
+        }
         if (isDoor(unit.car.kind, picked.x, picked.y)) return "Door. Opens when the platform is on this side and reaches this far.";
         if (!canBuild(unit.car.kind, picked.x, picked.y)) return "Gangway to the next car. Kept clear.";
         return "Empty floor.";
@@ -420,6 +434,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     const apply = (picked: NonNullable<ReturnType<typeof pickUnit>>, mode: "place" | "clear"): void => {
         const unit = layout.units[picked.unit];
         if (unit?.type !== "car") return;
+        const sleeper = sleeperAt(run, unit.index, picked.x, picked.y);
+        if (sleeper) return refuse(seatTaken(sleeper.stops));
         if (mode === "clear") {
             if (clearFurniture(run, unit.index, picked.x, picked.y)) refresh();
             return;
@@ -427,8 +443,7 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         if (tool === "remove") return;
         if (placeFurniture(run, unit.index, picked.x, picked.y, tool, facing)) refresh();
         else if (canBuild(unit.car.kind, picked.x, picked.y) && cellAt(unit.car, picked.x, picked.y) !== tool && run.money < FURNITURE[tool].price) {
-            hint = "Not enough money for a " + FURNITURE[tool].name.toLowerCase() + ".";
-            showHint("bad");
+            refuse("Not enough money for a " + FURNITURE[tool].name.toLowerCase() + ".");
         }
     };
 
@@ -469,6 +484,8 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
     /** Turns what the cursor is on and takes up its facing, or with nothing under it turns what will be placed next. */
     const onTurn = (by: number): void => {
         const unit = hover ? layout.units[hover.unit] : undefined;
+        const sleeper = hover && unit?.type === "car" ? sleeperAt(run, unit.index, hover.x, hover.y) : undefined;
+        if (sleeper) return refuse(seatTaken(sleeper.stops));
         const now = hover && unit?.type === "car" ? turnFurniture(run, unit.index, hover.x, hover.y, by) : null;
         facing = now ?? turned(facing, by);
         refresh();
