@@ -12,7 +12,7 @@ import type { Route } from "../route";
 import { markedStops } from "../route";
 import type { RunState } from "../run";
 import {
-    MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, moveCar, moveLoco, offersFor,
+    MAX_CARS, MAX_LOCOS, buyCar, buyLoco, clearFurniture, dateOf, licenceNotice, moveCar, moveLoco, offersFor,
     placeFurniture, sellCar, sellLoco, setLighting, setPrice, sleeperAt, sleepersIn, turnFurniture,
 } from "../run";
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
@@ -174,10 +174,12 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
         });
         // Fires once the slider is let go, so a whole drag is one step
         slider.addEventListener("change", settle);
+        const licence = licenceNotice(run);
         top.replaceChildren(
             el("span", { class: "title", text: "WORKSHOP" }),
             el("span", { text: dateOf(run.month) }),
             el("span", { text: "money: " + money(run.money) }),
+            el("span", { class: licence.short ? "warn" : undefined, text: "licence: " + licence.text, title: "The licence to run trains is renewed at the end of every twelfth month, and costs more each year." }),
             el("span", { text: "popularity: " + percent(run.popularity) }),
             el("label", {}, ["ticket price per stop: ", slider, " ", shown]),
             el("span", { class: "spacer" }),

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CARS, FURNITURE, LIGHTING, LOCOS } from "./catalogue";
-import { START_MONEY } from "./economy";
-import type { Overnight } from "./day";
+import { START_MONEY, licenceFee } from "./economy";
+import type { DaySummary, Overnight } from "./day";
 import type { RunState, Store } from "./run";
 import {
-    MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, loadRun, moveCar, newRun,
+    MAX_CARS, buyCar, buyLoco, clearFurniture, clearRun, dateOf, finishDay, isBankrupt, licenceNotice, loadRun, moneyMoved, moveCar, newRun,
     offersFor, placeFurniture, saveRun, sellCar, sellLoco, setLighting, setPrice, startDay, turnFurniture,
 } from "./run";
 import { placeOf } from "./sim/layout";
@@ -20,16 +20,19 @@ const memoryStore = (): Store & { data: Map<string, string> } => {
     };
 };
 
-/** Plays the coming day to its end, waiting for everyone at every stop, and books it. */
-const playDay = (run: RunState): void => {
+/** Plays the coming day to its end, waiting for everyone at every stop. */
+const playedDay = (run: RunState): DaySummary => {
     const day = startDay(run);
     for (let guard = 0; !day.done && guard < 200000; guard++) {
         if (day.sim.settledDown) day.depart();
         else day.step();
     }
     expect(day.done).toBe(true);
-    finishDay(run, day.summary());
+    return day.summary();
 };
+
+/** The same, and books it. */
+const playDay = (run: RunState): void => finishDay(run, playedDay(run));
 
 /** Someone aboard overnight in the first seat of the starter train. */
 const sleeper = (changes: Partial<Overnight> = {}): Overnight =>
@@ -252,6 +255,37 @@ describe("a day of the run", () => {
             expect(run.overnight.every(({ price }) => price === 9)).toBe(true);
         }
         expect(carried).toBeGreaterThan(0);
+    });
+
+    it("takes the licence fee after the last day of the year, apart from what the day made", () => {
+        const run = newRun(3);
+        run.money = 10000;
+        run.month = 10;
+        const summary = playedDay(run);
+        finishDay(run, summary);
+        expect(run.money).toBe(10000 + summary.net);
+        expect(moneyMoved(run, summary)).toEqual({ before: 10000, licence: 0 });
+        const before = run.money;
+        finishDay(run, summary);
+        expect(run.month).toBe(12);
+        expect(run.money).toBe(before + summary.net - licenceFee(1));
+        expect(moneyMoved(run, summary)).toEqual({ before, licence: licenceFee(1) });
+        run.month = 23;
+        run.money = 10000;
+        finishDay(run, summary);
+        expect(run.money).toBe(10000 + summary.net - licenceFee(2));
+    });
+
+    it("says what the licence costs and when, and worries only when it is close and the money is short", () => {
+        const run = newRun(3);
+        const at = (month: number, money: number): ReturnType<typeof licenceNotice> => licenceNotice({ ...run, month, money });
+        expect(at(0, 0)).toEqual({ text: licenceFee(1).toLocaleString("en-GB") + " due in 12 months", short: false });
+        expect(at(8, 0).short).toBe(false);
+        expect(at(9, 0).short).toBe(true);
+        expect(at(9, licenceFee(1) - 1).short).toBe(true);
+        expect(at(9, licenceFee(1)).short).toBe(false);
+        expect(at(11, 0)).toEqual({ text: licenceFee(1).toLocaleString("en-GB") + " due after today", short: true });
+        expect(at(12, 0).text).toContain(licenceFee(2).toLocaleString("en-GB"));
     });
 
     it("is bankrupt only below zero", () => {

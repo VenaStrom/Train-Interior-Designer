@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Trip } from "./economy";
 import {
-    BASE_WILLINGNESS, CROWD_GROWTH, LATE_FINE_PER_SECOND, LATE_GRACE, MAX_POPULARITY, MIN_POPULARITY,
-    compensation, crowdGrowth, crowdSize, lateFine, meanWillingness, nextPopularity, rateTrip, stationFee,
+    BASE_WILLINGNESS, CROWD_GROWTH, LATE_FINE_PER_SECOND, LATE_GRACE, LICENCE_FEE, LICENCE_GROWTH, MAX_POPULARITY, MIN_POPULARITY,
+    compensation, crowdGrowth, crowdSize, lateFine, licenceFee, licenceTaken, meanWillingness, monthsToRenewal, nextLicenceFee, nextPopularity, rateTrip, stationFee,
 } from "./economy";
 
 const trip = (changes: Partial<Trip> = {}): Trip => ({ comfort: 0.1, willingness: 10, price: 8, delay: 0, wronged: false, ...changes });
@@ -49,6 +49,27 @@ describe("fines and fees", () => {
     it("pays back more than the fare, scaled by the day", () => {
         expect(compensation(16, 1)).toBe(52);
         expect(compensation(16, 2)).toBe(104);
+    });
+});
+
+describe("the licence", () => {
+    it("starts at its first fee and grows by the same share every year, in round numbers", () => {
+        expect(licenceFee(1)).toBe(LICENCE_FEE);
+        for (const year of [1, 2, 3, 4, 8]) {
+            expect(licenceFee(year) % 100).toBe(0);
+            expect(licenceFee(year + 1) / licenceFee(year)).toBeCloseTo(1 + LICENCE_GROWTH, 1);
+        }
+    });
+
+    it("comes up after every twelfth day and at no other time", () => {
+        const taken = Array.from({ length: 37 }, (_, month) => licenceTaken(month));
+        expect(taken.flatMap((fee, month) => fee > 0 ? [month] : [])).toEqual([12, 24, 36]);
+        expect([taken[12], taken[24], taken[36]]).toEqual([licenceFee(1), licenceFee(2), licenceFee(3)]);
+    });
+
+    it("counts down to the renewal, and always says what that one will take", () => {
+        expect([0, 1, 11, 12, 23, 24].map(monthsToRenewal)).toEqual([12, 11, 1, 12, 1, 12]);
+        for (let month = 0; month < 40; month++) expect(nextLicenceFee(month)).toBe(licenceTaken(month + monthsToRenewal(month)));
     });
 });
 

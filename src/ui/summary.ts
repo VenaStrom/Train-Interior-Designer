@@ -1,13 +1,14 @@
 import type { DaySummary } from "../day";
 import type { Game } from "../game";
 import type { RunState } from "../run";
-import { dateOf, isBankrupt } from "../run";
+import { dateOf, isBankrupt, moneyMoved } from "../run";
 import { button, clock, el, heading, money, note, percent, row, signed } from "./dom";
 
 /** The books for the day just run. The run has already been moved on by the time this shows. */
 export const showSummary = (root: HTMLElement, game: Game, run: RunState, summary: DaySummary): (() => void) => {
     const { ledger, tally } = summary;
     const cost = (label: string, amount: number): HTMLElement[] => amount === 0 ? [] : [row(label, signed(-amount))];
+    const { before, licence } = moneyMoved(run, summary);
     const bankrupt = isBankrupt(run);
 
     root.append(el("div", { class: "screen page" }, [el("div", { class: "sheet" }, [
@@ -24,7 +25,8 @@ export const showSummary = (root: HTMLElement, game: Game, run: RunState, summar
         ...cost("fines for lateness", ledger.lateFines),
         ...cost("compensation", ledger.compensation),
         row("the day made", signed(summary.net), summary.net >= 0 ? "good" : "bad"),
-        row("money", money(run.money - summary.net) + " to " + money(run.money), bankrupt ? "bad" : undefined),
+        ...(licence > 0 ? [row("licence for the coming year", signed(-licence), "warn")] : []),
+        row("money", money(before) + " to " + money(run.money), bankrupt ? "bad" : undefined),
 
         heading("Passengers"),
         ...(tally.wokeAboard > 0 ? [row("aboard from the day before", String(tally.wokeAboard))] : []),

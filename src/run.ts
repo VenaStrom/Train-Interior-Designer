@@ -2,7 +2,9 @@ import type { CarKind, FurnitureKind, LightingKind, LocoKind } from "./catalogue
 import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "./catalogue";
 import { Day } from "./day";
 import type { DaySummary, Overnight } from "./day";
-import { MAX_PRICE, MIN_PRICE, START_MONEY, START_POPULARITY, START_PRICE } from "./economy";
+import {
+    MAX_PRICE, MIN_PRICE, MONTHS_PER_YEAR, START_MONEY, START_POPULARITY, START_PRICE, licenceTaken, monthsToRenewal, nextLicenceFee,
+} from "./economy";
 import { clamp, makeRng, mixSeed } from "./rng";
 import type { DayEvent, Route } from "./route";
 import { generateOffers, rollEvent } from "./route";
@@ -48,7 +50,7 @@ export const newRun = (seed: number): RunState => ({
     overnight: [],
 });
 
-export const dateOf = (month: number): string => "Year " + (Math.floor(month / 12) + 1) + ", month " + (month % 12 + 1);
+export const dateOf = (month: number): string => "Year " + (Math.floor(month / MONTHS_PER_YEAR) + 1) + ", month " + (month % MONTHS_PER_YEAR + 1);
 
 export type Offers = {
     event: DayEvent | null;
@@ -78,12 +80,32 @@ export const startDay = (run: RunState): Day => {
     });
 };
 
+/** Books a day that is over, and takes the licence fee when that day was the last of its year. */
 export const finishDay = (run: RunState, summary: DaySummary): void => {
-    run.money += summary.net;
-    run.popularity = summary.popularityAfter;
     run.month++;
+    run.money += summary.net - licenceTaken(run.month);
+    run.popularity = summary.popularityAfter;
     run.routeChoice = 0;
     run.overnight = summary.overnight;
+};
+
+/** How the last day booked moved the money: what there was before it, and what the licence took after it. */
+export const moneyMoved = (run: RunState, summary: DaySummary): { before: number; licence: number } => {
+    const licence = licenceTaken(run.month);
+    return { before: run.money + licence - summary.net, licence };
+};
+
+/** With this many days or fewer to a renewal, the workshop warns when there is not enough money for it. */
+const LICENCE_WARNING = 3;
+
+/** What the licence will cost and when, and whether it is time to worry about it. */
+export const licenceNotice = (run: RunState): { text: string; short: boolean } => {
+    const fee = nextLicenceFee(run.month);
+    const months = monthsToRenewal(run.month);
+    return {
+        text: fee.toLocaleString("en-GB") + " due " + (months === 1 ? "after today" : "in " + months + " months"),
+        short: months <= LICENCE_WARNING && run.money < fee,
+    };
 };
 
 /** The run ends when a day leaves the owner in debt. */

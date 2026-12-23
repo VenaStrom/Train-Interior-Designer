@@ -19,6 +19,14 @@ export const WILLINGNESS_SPREAD = 0.3;
 /** What the crowds grow by each month, on top of the month before and for ever. Platforms and timetables stay as they are. */
 export const CROWD_GROWTH = 0.06;
 
+/** One day is played per month. */
+export const MONTHS_PER_YEAR = 12;
+/** What the licence to run trains costs at the end of the first year, and what it grows by every year after that. */
+export const LICENCE_FEE = 3000;
+export const LICENCE_GROWTH = 0.6;
+/** The fee is rounded to a whole number of these. */
+const LICENCE_ROUNDING = 100;
+
 export const CLEANING_PER_PASSENGER = 1;
 /** Seconds late that nobody minds. */
 export const LATE_GRACE = 15;
@@ -36,6 +44,20 @@ export const LEFT_BEHIND_RATING = 0;
 
 /** How many times bigger the crowds are after this many months than when the run began. */
 export const crowdGrowth = (month: number): number => (1 + CROWD_GROWTH) ** month;
+
+/** What renewing the licence costs at the end of a year. The first year is 1. */
+export const licenceFee = (year: number): number =>
+    Math.round(LICENCE_FEE * (1 + LICENCE_GROWTH) ** (year - 1) / LICENCE_ROUNDING) * LICENCE_ROUNDING;
+
+/** The fee of the next renewal, with this many months played. */
+export const nextLicenceFee = (month: number): number => licenceFee(Math.floor(month / MONTHS_PER_YEAR) + 1);
+
+/** Days left to earn it in, with this many months played. The renewal comes after the last of them, so this is never 0. */
+export const monthsToRenewal = (month: number): number => MONTHS_PER_YEAR - month % MONTHS_PER_YEAR;
+
+/** What the licence takes when this many months have just been played: a fee at the end of a year, otherwise nothing. */
+export const licenceTaken = (month: number): number =>
+    month > 0 && month % MONTHS_PER_YEAR === 0 ? licenceFee(month / MONTHS_PER_YEAR) : 0;
 
 /** Charged at every stop. A longer train takes up more of the station. */
 export const stationFee = (trainLength: number): number => Math.round(20 + 1.2 * trainLength);
