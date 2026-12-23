@@ -1,2 +1,3 @@
 - tiles for walkways that passengers pathfind more on to avoid climbing over seats.
 - seat rotations?
+- something making passengers wait to the side for people to get off. maybe a purchase for the next station run that adds guards or something to the train like a sign. i think the best solution is for it to be a station attribute, waiting symbols on the ground by the doors. this will be an improvement in stop time.
