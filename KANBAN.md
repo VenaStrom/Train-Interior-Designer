@@ -14,9 +14,6 @@ Nothing queued. Pull from the backlog.
 ## Waiting on you
 
 
-- **How many people travel on past the end of the line?** One in ten now (`THROUGH_SHARE` in `src/economy.ts`), which makes
-  the game clearly easier: a full car ends on about 8,100 where it was 6,000, and a second car now pays back. At 3 in 100 the
-  old difficulty is roughly kept, but only one or two people stay the night. This belongs with the talk about rising costs.
 - **Balance changes the playthroughs suggest.** None applied. In the order I would try them:
   crowds growing 6% a month instead of 3% (then a second car pays); engine trouble cutting power to 80% instead of 70%;
   comfy seats worth 0.3 instead of 0.2 together with a harsher mark for being left behind and popularity counting for more
@@ -39,7 +36,7 @@ Nothing queued. Pull from the backlog.
 
 ### Gameplay
 
-- **Rising costs or another clock.** Once a run is stable nothing ends it. *To talk through first.*
+- **Rising costs or another clock.** Once a run is stable nothing ends it. *Being talked through.*
 
 ### Balance, from `yarn balance` (20 seeds, 12 days, rerun 2026-12-23)
 
@@ -72,6 +69,7 @@ Nothing queued. Pull from the backlog.
 
 ## Done
 
+- **Decided:** one in ten passengers travel on past the end of the line. The extra money it brings in is for rising costs to take back.
 - **A bunk holds two people.** They lie out of the way, so its cell stays free to step through, and each takes a slow step to get up.
 - **Passengers stay aboard between days.** People going past the end of the line, and sleepers in bunks near it, keep their seats
   overnight, show in the workshop, and ride on the next day. Their seat cannot be changed and their car cannot be sold. `?demo=morning` shows it. *(from notes.md)*
