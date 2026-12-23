@@ -2,7 +2,7 @@ import { COLOURS } from "../colours";
 import type { Leg } from "../day";
 import type { Game } from "../game";
 import type { View } from "../render";
-import { ZOOM_STEPS, drawLayout, drawPassengers, fitView } from "../render";
+import { drawLayout, drawPassengers, fitView, zoomFrom } from "../render";
 import type { RunState } from "../run";
 import { startDay } from "../run";
 import { TICKS_PER_SECOND } from "../sim/station-sim";
@@ -22,6 +22,11 @@ const MAX_TICKS_PER_FRAME = 80;
 const SHORTEST_STOP = 15;
 /** Wheel travel that zooms one step. A notch of a mouse wheel is about 100. */
 const WHEEL_PER_STEP = 60;
+/**
+ * The same for a pinch on a touchpad. The browser hands a pinch over as wheel events with ctrl held,
+ * and their numbers are far smaller: spreading the fingers to twice as far apart adds up to about 70.
+ */
+const PINCH_PER_STEP = 20;
 /** Milliseconds the picture holds still after pulling in, at normal speed. */
 const ARRIVAL_PAUSE = 900;
 
@@ -124,6 +129,8 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
             }),
             button("turn view", () => { sideways = !sideways; fit(); }, { title: "R" }),
             button("fit", fit, { title: "F" }),
+            button("-", () => zoom(-1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom out. Also the - key, the wheel, or a pinch." }),
+            button("+", () => zoom(1, stage.clientWidth / 2, stage.clientHeight / 2), { title: "Zoom in. Also the + key, the wheel, or a pinch." }),
             el("span", { class: "legend" }, LEGEND.flatMap(([colour, label]) => {
                 const swatch = el("i");
                 swatch.style.backgroundColor = colour;
@@ -184,6 +191,8 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
         else if (event.key === "Enter") endOrDepart();
         else if (event.key === "r") { sideways = !sideways; fit(); }
         else if (event.key === "f") fit();
+        else if (event.key === "+" || event.key === "=") zoom(1, stage.clientWidth / 2, stage.clientHeight / 2);
+        else if (event.key === "-") zoom(-1, stage.clientWidth / 2, stage.clientHeight / 2);
         else return;
         event.preventDefault();
         renderControls();
@@ -195,12 +204,17 @@ export const showStation = (root: HTMLElement, game: Game, run: RunState, option
         const x = event.clientX - box.left;
         const y = event.clientY - box.top;
         // Zooming goes in whole steps so the art is never stretched unevenly. A touchpad sends many small nudges
+        if (Math.sign(event.deltaY) !== Math.sign(wheel)) wheel = 0;
         wheel += event.deltaY;
-        if (Math.abs(wheel) < WHEEL_PER_STEP) return;
-        const at = ZOOM_STEPS.findIndex(step => step >= (view?.cell ?? 0));
-        const cell = ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, (at === -1 ? ZOOM_STEPS.length - 1 : at) - Math.sign(wheel)))] ?? view.cell;
+        if (Math.abs(wheel) < (event.ctrlKey ? PINCH_PER_STEP : WHEEL_PER_STEP)) return;
+        const towards = -wheel;
         wheel = 0;
-        // The cell under the cursor stays under the cursor
+        zoom(towards, x, y);
+    };
+    /** Zooms one step in for a positive direction and out for a negative one, keeping the given point of the canvas where it is. */
+    const zoom = (direction: number, x: number, y: number): void => {
+        if (!view) return;
+        const cell = zoomFrom(view.cell, direction);
         const scale = cell / view.cell;
         view = { ...view, cell, x: x - (x - view.x) * scale, y: y - (y - view.y) * scale };
     };

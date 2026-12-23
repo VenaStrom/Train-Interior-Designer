@@ -21,6 +21,13 @@ export const snapCell = (cell: number): number => {
     return best;
 };
 
+/** The zoom step next to `cell`: one closer for a positive `direction`, one further out for a negative one. Stops at either end. */
+export const zoomFrom = (cell: number, direction: number): number => {
+    const found = ZOOM_STEPS.findIndex(step => step >= cell);
+    const at = found === -1 ? ZOOM_STEPS.length - 1 : found;
+    return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, at + Math.sign(direction)))] ?? cell;
+};
+
 /** Where the grid sits on the canvas. */
 export type View = {
     /** Pixels per cell. */

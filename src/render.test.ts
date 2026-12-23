@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "./render";
-import { ART_CELL, ZOOM_STEPS, fitView, snapCell, toCanvas, toGrid } from "./render";
+import { ART_CELL, ZOOM_STEPS, fitView, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
 import { buildLayout } from "./sim/layout";
 import { starterTrain } from "./train";
+
+describe("zoomFrom", () => {
+    it("moves one step at a time and stops at both ends", () => {
+        expect(zoomFrom(ART_CELL, 1)).toBe(ART_CELL * 2);
+        expect(zoomFrom(ART_CELL, -1)).toBe(ART_CELL * 3 / 4);
+        expect(zoomFrom(ART_CELL, -250)).toBe(ART_CELL * 3 / 4);
+        expect(zoomFrom(ART_CELL * 4, 1)).toBe(ART_CELL * 4);
+        expect(zoomFrom(ART_CELL / 4, -1)).toBe(ART_CELL / 4);
+    });
+});
 
 describe("the view", () => {
     const views: View[] = [
