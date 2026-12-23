@@ -2,6 +2,7 @@
  * The picture of a line on its card: a track with a stop for every station, and at each one the platform drawn against
  * the train. Worked out here in pixels, apart from the drawing, so it can be tested.
  */
+import { COLOURS } from "./colours";
 import type { Station } from "./route";
 
 /** A station building is one picture at its own size, so it stays crisp. */
@@ -28,8 +29,9 @@ export type Box = { x: number; y: number; width: number; height: number };
 /** Something worth knowing about a station, shown as a small coloured square by its building. */
 export type StationTag = { colour: string; title: string };
 
-/** The tags of a station. None yet: a station attribute that should show on the line picker adds its own here. */
-export const tagsOf = (_station: Station): StationTag[] => [];
+/** The tags of a station. A station attribute that should show on the line picker adds its own here. */
+export const tagsOf = (station: Station): StationTag[] =>
+    station.waitingMarks ? [{ colour: COLOURS.platformMark, title: "Waiting marks by the doors: people boarding keep out of the way of those getting off" }] : [];
 
 export type StripStop = {
     station: Station;

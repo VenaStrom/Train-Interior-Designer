@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { COLOURS } from "./colours";
 import type { Station } from "./route";
 import type { Side } from "./sim/layout";
 import { STRIP_HEIGHT, layStrip, scaleOf, stopAt, tagsOf } from "./strip";
 
-const station = (length: number, side: Side = "left"): Station => ({ name: "Stop " + length, platform: { side, length }, crowd: 10, dwell: 30, legTime: 60 });
+const station = (length: number, side: Side = "left", waitingMarks = false): Station =>
+    ({ name: "Stop " + length, platform: { side, length }, crowd: 10, dwell: 30, legTime: 60, waitingMarks });
 
 /** Wide enough that a row is one pixel: a stop is the longest bar and the ten pixels kept clear after it. */
 const WIDTH = 4 * 90;
@@ -67,8 +69,9 @@ describe("the scale the lines share", () => {
 });
 
 describe("tags by a station", () => {
-    it("are none for now", () => {
+    it("are one for a station with waiting marks, and none for one without", () => {
         expect(tagsOf(station(40))).toEqual([]);
+        expect(tagsOf(station(40, "left", true))).toEqual([{ colour: COLOURS.platformMark, title: expect.stringContaining("Waiting marks") as string }]);
     });
 
     it("stand in a row beside the building, off the platform, with their colour and title", () => {
