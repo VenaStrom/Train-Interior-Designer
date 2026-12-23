@@ -1,6 +1,34 @@
 # Train Interior Designer and Simulator
 ### The roguelike train designer
 
+## Playing the MVP
+
+```sh
+yarn install
+yarn dev
+```
+
+Then open the address it prints. `yarn typecheck`, `yarn lint`, `yarn test` and `yarn build` are what CI runs.
+
+A run goes: **workshop** (buy cars and locomotives, lay out furniture, set the ticket price, pick one of three lines)
+then **the day** (every station is simulated passenger by passenger) then **the books**, and round again
+until a day ends with the money below zero. The run is saved in the browser after every change.
+
+| Where | Control |
+|---|---|
+| Workshop | Click or drag to place the selected furniture, right-click to remove, wheel to scroll the train, keys 1 to 6 pick furniture and X picks remove |
+| Station | Space pauses, keys 1 to 5 set the speed, Enter leaves the station, R turns the view, F fits it, wheel zooms, drag pans |
+
+What is in so far: three car types (basic, subway, cargo), two locomotives (basic, cargo), six pieces of furniture,
+lighting, the ticket price, popularity, lateness and fines, short platforms and walking through to another car,
+daily events, and a choice of lines. What is described below but not built yet: rising costs, unlocks between runs,
+challenges, and the other cars and locomotives.
+
+Everything is drawn as lettered tiles. [ART.md](ART.md) lists the pictures that would replace them and how to drop them in.
+`?demo=workshop`, `?demo=station&skip=200` and `?demo=summary` open a screen directly with a throwaway run.
+
+## The design
+
 You are the owner of your very own train. You design every car and you decide which locomotives you use. You play one run at a time until you run out of money. You are therefore motivated to earn money to buy better stuff and improve your designs.
 
 ## Main Gimmick
