@@ -127,16 +127,19 @@ export class StationSim {
     private readonly leftBehind: Passenger[] = [];
     /** Multiplies every step time. Above 1 on a day the floors are wet. */
     private readonly slowdown: number;
-    /** The platform has waiting marks. Without them nobody boarding holds back for people getting off. */
-    private readonly marked: boolean;
     /** For each open door and the platform cell in front of it: the door. Other cells hold -1. */
     private readonly doorway: Int32Array;
+    /**
+     * For each cell that people boarding leave clear while others come out: the door they come out of. That is the door
+     * and the whole way from it across the platform, because a crowd standing around the way out blocks it as well as
+     * one standing in it. Other cells hold -1, and without waiting marks they all do: then nobody holds back.
+     */
+    private readonly keptClear: Int32Array;
 
     constructor(layout: Layout, aboard: readonly Passenger[], arrivals: readonly Passenger[], rng: Rng, slowdown = 1, marked = true) {
         this.layout = layout;
         this.rng = rng;
         this.slowdown = slowdown;
-        this.marked = marked;
         this.occupant = new Array<Passenger | null>(layout.tiles.length).fill(null);
         this.spotOwner = new Array<Passenger | null>(layout.spots.length).fill(null);
         this.exitField = distanceField(layout, layout.exits);
@@ -148,6 +151,11 @@ export class StationSim {
             for (const other of layout.adjacent[door] ?? []) {
                 if (layout.tiles[other] === "platform") this.doorway[other] = door;
             }
+        }
+        this.keptClear = new Int32Array(layout.tiles.length).fill(-1);
+        if (marked) {
+            const doorIn = new Map(layout.openDoors.map(door => [cellY(door), door]));
+            for (const cell of [...layout.openDoors, ...layout.platformCells]) this.keptClear[cell] = doorIn.get(cellY(cell)) ?? -1;
         }
 
         for (const passenger of aboard) {
@@ -179,8 +187,8 @@ export class StationSim {
         }
 
         const crowd = shuffle(rng, [...arrivals]);
-        // Where there are waiting marks nobody waits right in front of a door. Where there are none, that is where people stand first
-        const clear = shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] === -1));
+        // Where there are waiting marks nobody waits on the way out of a door. Where there are none, people stand in front of the doors first
+        const clear = shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] === -1 && this.keptClear[cell] === -1));
         const free = marked ? clear : [...shuffle(rng, layout.platformCells.filter(cell => this.doorway[cell] !== -1)), ...clear];
         const onPlatform = Math.min(crowd.length, Math.floor(free.length * PLATFORM_FILL));
         crowd.forEach((passenger, i) => {
@@ -335,7 +343,7 @@ export class StationSim {
 
     private letCrowdIn(): void {
         for (let i = 0; i < SPAWNS_PER_TICK && this.outside.length > 0; i++) {
-            const free = this.layout.exits.filter(cell => !this.occupant[cell]);
+            const free = this.layout.exits.filter(cell => !this.occupant[cell] && this.keptClear[cell] === -1);
             if (free.length === 0) return;
             const cell = free[Math.floor(this.rng() * free.length)];
             const passenger = this.outside.pop();
@@ -394,10 +402,10 @@ export class StationSim {
         else passenger.blockedTicks++;
     }
 
-    /** Where there are waiting marks, people boarding hold back from a door, and from the cell in front of it, while people are about to come out. */
+    /** Where there are waiting marks, people boarding hold back from a door, and from the way out of it across the platform, while people are about to come out. */
     private mayEnter(passenger: Passenger, cell: number): boolean {
-        if (!this.marked || passenger.state !== "boarding" || passenger.aboard) return true;
-        const door = this.doorway[cell] ?? -1;
+        if (passenger.state !== "boarding" || passenger.aboard) return true;
+        const door = this.keptClear[cell] ?? -1;
         if (door === -1) return true;
         if (passenger.blockedTicks > COURTESY_PATIENCE) return true;
         const car = this.layout.carOf[door];

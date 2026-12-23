@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CarKind, FurnitureKind } from "../catalogue";
 import { CARS, FURNITURE } from "../catalogue";
-import { makeRng, randInt } from "../rng";
+import { makeRng, randInt, shuffle } from "../rng";
 import type { Car, Facing, Train } from "../train";
 import { CENTRE, FACINGS, STEP, TRAIN_WIDTH, canBuild, makeCar, starterTrain } from "../train";
 import type { Layout, Platform } from "./layout";
@@ -98,9 +98,9 @@ const faultsIn = (sim: StationSim): string[] => {
     return faults;
 };
 
-const runToRest = (sim: StationSim, check = false): void => {
+const runToRest = (sim: StationSim, check = false, cap = TICK_CAP): void => {
     const faults: string[] = check ? faultsIn(sim) : [];
-    while (!sim.settledDown && sim.tick < TICK_CAP && faults.length === 0) {
+    while (!sim.settledDown && sim.tick < cap && faults.length === 0) {
         sim.step();
         if (check) faults.push(...faultsIn(sim));
     }
@@ -548,23 +548,27 @@ describe("a busy station", () => {
         ["cars full of poles", { locos: ["basic"], cars: [poleCar(1), poleCar(2)] }],
         ["cars with a walkway down the aisle", { locos: ["basic"], cars: [withWalkway(fullCar(1, "basic")), withWalkway(benchCar(2))] }],
         ["a mixed train", { locos: ["basic", "cargo"], cars: [fullCar(1, "subway", "bunk"), fullCar(2, "cargo")] }],
+        ["a long train", { locos: ["basic"], cars: [fullCar(1, "basic"), fullCar(2, "subway"), poleCar(3), fullCar(4, "basic")] }],
     ];
+    const FUZZ = TRAINS.flatMap(([name, train]) => [true, false].map((marked): [string, string, Train, boolean] =>
+        [name, marked ? "with" : "without", train, marked]));
 
-    it.each(TRAINS)("never puts two people in one cell or anyone inside a wall on %s", (_name, train) => {
-        for (const seed of [1, 2, 3]) {
-            // The short platform forces everyone through the first car
-            for (const length of [21, 60]) {
-                const layout = buildLayout(train, { side: seed % 2 === 0 ? "left" : "right", length });
+    it.each(FUZZ)("never puts two people in one cell or anyone inside a wall, and always settles, on %s %s waiting marks", (_name, _with, train, marked) => {
+        for (const [seed, crowd] of [[1, 60], [2, 60], [3, 160]] as const) {
+            // The short platforms force everyone through the first car, the shortest of them through one door
+            for (const length of [12, 21, 60]) {
+                const layout = buildLayout(train, { side: seed % 2 === 0 ? "left" : "right", length }, marked);
                 const aboard = riders(layout, Math.floor(layout.spots.length * 0.8), 0);
                 aboard.forEach((passenger, i) => {
                     passenger.stopsLeft = i % 3 === 0 ? 1 : 0;
                 });
-                const sim = new StationSim(layout, aboard, crowdOf(60, seed), makeRng(seed));
-                runToRest(sim, true);
+                const sim = new StationSim(layout, aboard, crowdOf(crowd, seed), makeRng(seed), 1, marked);
+                // A long train emptying through one door is only slow, so it gets twice as long
+                runToRest(sim, true, 2 * TICK_CAP);
                 expect(new Set(sim.boarded).size).toBe(sim.boarded.length);
                 expect(new Set(sim.alighted).size).toBe(sim.alighted.length);
                 const { aboard: left, leftBehind } = sim.depart();
-                expect(left.length + leftBehind.length + sim.alighted.length).toBe(aboard.length + 60);
+                expect(left.length + leftBehind.length + sim.alighted.length).toBe(aboard.length + crowd);
             }
         }
     }, 60_000);
@@ -609,23 +613,49 @@ describe("a busy station", () => {
         expect(waited).toBeGreaterThan(0);
     });
 
-    it("has people boarding push into the doorway where there are no waiting marks, which takes longer", () => {
-        /** Ticks until everyone has changed over, added up over many seeds. */
-        const busyStops = (marked: boolean): number => {
-            let ticks = 0;
-            for (let seed = 1; seed <= 20; seed++) {
-                const layout = buildLayout(starterTrain(), { side: "left", length: 30 }, marked);
-                const aboard = riders(layout, 16, 0);
-                const sim = new StationSim(layout, aboard, crowdOf(30, seed), makeRng(seed), 1, marked);
-                runToRest(sim, true);
-                expect(sim.alighted).toHaveLength(16);
-                expect(sim.boarded).toHaveLength(16);
-                ticks += sim.tick;
-            }
-            return ticks;
-        };
-        expect(busyStops(false)).toBeGreaterThan(busyStops(true));
+    const SEEDS_EACH = 40;
+    /** Ticks until a stop settles, added up over many seeds. The same people in the same places with waiting marks as without. */
+    const ticksOver = (train: Train, marked: boolean, stop: { aboard: number; off: number; on: number }): number => {
+        let ticks = 0;
+        for (let seed = 1; seed <= SEEDS_EACH; seed++) {
+            const layout = buildLayout(train, { side: "left", length: 30 }, marked);
+            const people = shuffle(makeRng(seed), riders(layout, layout.spots.length, 1)).slice(0, stop.aboard);
+            for (const passenger of people.slice(0, stop.off)) passenger.stopsLeft = 0;
+            const sim = new StationSim(layout, people, crowdOf(stop.on, seed), makeRng(seed), 1, marked);
+            runToRest(sim);
+            expect(sim.alighted).toHaveLength(stop.off);
+            ticks += sim.tick;
+        }
+        return ticks;
+    };
+    const FULL_CAR: Train = { locos: ["basic"], cars: [fullCar(1, "basic")] };
+
+    it.each([
+        ["the starter train", starterTrain(), { aboard: 16, off: 14, on: 24 }],
+        ["a full car", FULL_CAR, { aboard: 30, off: 12, on: 22 }],
+        ["a full car that nearly empties", FULL_CAR, { aboard: 36, off: 20, on: 30 }],
+    ])("takes at least a fifth longer at a busy stop without waiting marks on %s", (_name, train, stop) => {
+        expect(ticksOver(train, false, stop)).toBeGreaterThan(1.2 * ticksOver(train, true, stop));
     }, 60_000);
+
+    it("leaves the way out of every door clear across the platform where there are waiting marks", () => {
+        /** How often someone boarding stood in the row of a door, before anyone has run out of patience or finished getting off. */
+        const inTheWay = (marked: boolean): number => {
+            let times = 0;
+            for (const seed of [1, 2, 3, 4]) {
+                const layout = buildLayout(starterTrain(), { side: "left", length: 30 }, marked);
+                const rows = new Set(layout.openDoors.map(cellY));
+                const sim = new StationSim(layout, riders(layout, 16, 0), crowdOf(90, seed), makeRng(seed), 1, marked);
+                while (sim.tick < 35) {
+                    times += sim.passengers.filter(p => p.state === "boarding" && !p.aboard && rows.has(cellY(p.cell))).length;
+                    sim.step();
+                }
+            }
+            return times;
+        };
+        expect(inTheWay(true)).toBe(0);
+        expect(inTheWay(false)).toBeGreaterThan(0);
+    });
 
     it("has the crowd waiting in front of the doors as the train pulls in, unless there are waiting marks", () => {
         /** How many of the cells in front of an open door someone is standing in before anything has moved. */
