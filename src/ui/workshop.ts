@@ -1,5 +1,5 @@
 import type { FurnitureKind } from "../catalogue";
-import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS } from "../catalogue";
+import { CARS, CAR_KINDS, FURNITURE, FURNITURE_KINDS, LIGHTING, LIGHTING_KINDS, LOCOS, LOCO_KINDS, PLANT_LIMIT } from "../catalogue";
 import { COLOURS } from "../colours";
 import { MAX_PRICE, MIN_PRICE, crowdSize, meanWillingness, stationFee } from "../economy";
 import type { Game } from "../game";
@@ -14,7 +14,7 @@ import {
 import { GRID_WIDTH, TRAIN_X, buildLayout, inspectTrain } from "../sim/layout";
 import type { Facing } from "../train";
 import {
-    FACINGS, STEP, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
+    FACINGS, STEP, TRAIN_WIDTH, cellAt, carResale, canBuild, dailyUpkeep, facingAt, inCar, isDoor, locoResale, powerOf, speedFactor, trainLength, turned, weightOf,
 } from "../train";
 import type { Tone } from "./dom";
 import { button, clock, el, heading, money, note, percent, row, sizeCanvas, wheelSteps } from "./dom";
@@ -96,17 +96,28 @@ export const showWorkshop = (root: HTMLElement, game: Game, run: RunState): (() 
                 ctx.globalAlpha = 1;
             }
 
-            // What the piece under the cursor does for the four cells beside it: a table for seats, a pole for empty floor
             const pointed = ghost && tool !== "remove" ? tool : cellAt(unit.car, hover.x, hover.y);
             const helps = pointed ? FURNITURE[pointed].helps : null;
-            for (const way of helps ? FACINGS : []) {
+
+            // A flower pot does good to every seat in its car, unless the car already has all the pots that count
+            if (helps === "car") {
+                const here = hover.y * TRAIN_WIDTH + hover.x;
+                const others = unit.car.cells.filter((kind, at) => kind && FURNITURE[kind].helps === "car" && at !== here).length;
+                unit.car.cells.forEach((kind, at) => {
+                    if (!kind || !FURNITURE[kind].sit) return;
+                    drawBoost(ctx, now, TRAIN_X + at % TRAIN_WIDTH, unit.offset + Math.floor(at / TRAIN_WIDTH), others < PLANT_LIMIT ? 1 : WOULD_HELP);
+                });
+            }
+
+            // What it does for the four cells beside it: a table for seats, a pole for empty floor
+            for (const way of helps === "seats" || helps === "standing" ? FACINGS : []) {
                 const x = hover.x + STEP[way][0];
                 const y = hover.y + STEP[way][1];
                 if (!inCar(unit.car.kind, x, y)) continue;
                 const beside = cellAt(unit.car, x, y);
                 const empty = !beside && canBuild(unit.car.kind, x, y);
-                const now = helps === "seats" ? beside !== null && FURNITURE[beside].sit : empty;
-                if (now || (helps === "seats" && empty)) drawBoost(ctx, view(), TRAIN_X + x, unit.offset + y, now ? 1 : WOULD_HELP);
+                const helped = helps === "seats" ? beside !== null && FURNITURE[beside].sit : empty;
+                if (helped || (helps === "seats" && empty)) drawBoost(ctx, now, TRAIN_X + x, unit.offset + y, helped ? 1 : WOULD_HELP);
             }
 
             // The edges nobody can step across: bright on the piece under the cursor, fainter on the eight around it

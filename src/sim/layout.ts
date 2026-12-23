@@ -175,7 +175,7 @@ export const buildLayout = (train: Train, platform: Platform | null): Layout => 
         ? 0
         : train.locos.reduce((sum, kind) => sum + LOCOS[kind].appeal, 0) / train.locos.length;
     const carComfort = train.cars.map(car => {
-        const plants = car.cells.filter(kind => kind === "plant").length;
+        const plants = car.cells.filter(kind => kind && FURNITURE[kind].helps === "car").length;
         return CARS[car.kind].appeal + LIGHTING[car.lighting].comfort + Math.min(plants, PLANT_LIMIT) * PLANT_BONUS + locoAppeal;
     });
     const carSpeed = train.cars.map(car => LIGHTING[car.lighting].speed);

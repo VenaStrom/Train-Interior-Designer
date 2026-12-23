@@ -58,7 +58,7 @@ Nothing queued. Pull from the backlog.
 ## Done
 
 - **Tables can be climbed across**, five times slower than open floor, so a comfy seat facing one can be got into. Seats beside a table keep the bonus.
-- **What a piece does for its neighbours shows on hover**: green rings on the seats a table helps and on the floor a pole turns into standing room, fainter where a seat would be helped.
+- **What a piece does good to shows on hover**: green rings on the seats a table helps, on the floor a pole turns into standing room, and on every seat in the car for a flower pot. Fainter where it only would help, or where a pot is one too many to count.
 - **Solid edges show in the workshop**: red on the piece under the cursor, fainter on the eight around it.
 - **Comfy seats have solid arm rests**, so the only way in is from the front. Bunk ends stay open: you can squeeze by.
 - **A collision map for furniture**: each piece lists its solid edges in the catalogue, and a bunk is closed on the side away from its ladder.
