@@ -27,8 +27,13 @@ Nothing queued. Pull from the backlog.
 - **Waiting marks by the doors.** A station attribute: marks on the platform that make boarders wait to the side while people
   get off, which shortens the stop. Other ideas for the same thing were a guard or a sign bought for the next run. The simulation
   already has boarders hold back a little near a door; this would make how well they do it depend on the station. *(from notes.md)*
+- **Passengers in bunks travel more stations.** *(from notes.md)*
+- **Passengers stay aboard between days.** They show in the workshop, sitting where they were, and their seat cannot be removed
+  while they are in it. On the next day's line they pick a station and travel there. *(from notes.md)*
+- **The line picker draws its stations.** One picture per station so they can be counted at a glance, with the platform drawn to
+  its length and maybe colour coded, and the station building coloured to mark things like guards. *(from notes.md)*
+- **Passengers face the way they walk, with a walk cycle**, and face the way their seat does once sitting. *(from notes.md)*
 - **Rising costs or another clock.** Once a run is stable nothing ends it.
-- **Passengers face the way their seat does.**
 - **Show what helps a seat while placing the seat.** Placing a table rings the seats it helps; placing a seat does not yet ring the tables that help it.
 - **Two-finger scroll in the station pans instead of zooming.** The game cannot tell it from a mouse wheel yet.
 
