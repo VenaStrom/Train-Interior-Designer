@@ -135,6 +135,11 @@ export class StationSim {
     /** The part of the crowd still outside the station. */
     private readonly outside: Passenger[] = [];
     private readonly leftBehind: Passenger[] = [];
+    /**
+     * Someone has found no place left to take. Places are only given up as the train pulls in, so from then on
+     * there is none for anyone else either, and the rest of the crowd outside does not come in to find that out.
+     */
+    private full = false;
     /** Multiplies every step time. Above 1 on a day the floors are wet. */
     private readonly slowdown: number;
     /** For each open door and the platform cell in front of it: the door. Other cells hold -1. */
@@ -320,6 +325,7 @@ export class StationSim {
         if (!this.claim(passenger)) {
             passenger.state = "leaving";
             this.leftBehind.push(passenger);
+            this.full = true;
         }
     }
 
@@ -352,6 +358,12 @@ export class StationSim {
     }
 
     private letCrowdIn(): void {
+        if (this.full) {
+            // Turned away at the entrance: left behind all the same, without first filing across the platform and back
+            this.leftBehind.push(...this.outside);
+            this.outside.length = 0;
+            return;
+        }
         for (let i = 0; i < SPAWNS_PER_TICK && this.outside.length > 0; i++) {
             const free = this.layout.exits.filter(cell => !this.occupant[cell] && this.keptClear[cell] === -1);
             if (free.length === 0) return;

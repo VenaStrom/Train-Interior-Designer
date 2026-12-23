@@ -136,6 +136,18 @@ describe("boarding", () => {
         expect(new Set(everyone).size).toBe(30);
     });
 
+    it("turns the rest of a huge crowd away at the entrance once the train is full, so the stop still settles", () => {
+        const layout = buildLayout(starterTrain(), LONG);
+        const sim = new StationSim(layout, [], crowdOf(2000), makeRng(1));
+        runToRest(sim, true);
+        // No longer than it takes the ones with a place to walk to it
+        expect(sim.tick).toBeLessThan(600);
+        const { aboard, leftBehind } = sim.depart();
+        expect(aboard).toHaveLength(layout.spots.length);
+        expect(leftBehind).toHaveLength(2000 - layout.spots.length);
+        expect(sim.counts.noRoom).toBe(2000 - layout.spots.length);
+    });
+
     it("leaves the whole crowd behind when the doors close at once", () => {
         const sim = new StationSim(buildLayout(starterTrain(), { side: "left", length: 21 }), [], crowdOf(60), makeRng(2));
         const departure = sim.depart();
