@@ -130,7 +130,7 @@ describe("walking", () => {
     it("puts the wall behind a seat whichever way it is turned", () => {
         const behind: Record<Facing, [x: number, y: number]> = { forward: [2, 6], right: [1, 5], backward: [2, 4], left: [3, 5] };
         for (const facing of FACINGS) {
-            const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "comfy", facing]])] }, null);
+            const layout = buildLayout({ locos: ["basic"], cars: [carWith(1, "basic", [[2, 5, "seat", facing]])] }, null);
             const seat = inTrain(FIRST, 2, 5);
             const walled = inTrain(FIRST, ...behind[facing]);
             expect(layout.facing[seat]).toBe(facing);

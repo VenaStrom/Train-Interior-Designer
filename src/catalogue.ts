@@ -36,7 +36,7 @@ export type FurnitureSpec = {
 
 export const FURNITURE: Record<FurnitureKind, FurnitureSpec> = {
     seat: { name: "Seat", glyph: "S", price: 40, sit: true, blocks: false, walls: ["back"], comfort: 0.1, drowsy: 1, note: "A place to sit. Nobody climbs over its back." },
-    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, walls: ["back"], comfort: 0.2, drowsy: 1, note: "Passengers rate the trip higher." },
+    comfy: { name: "Comfy seat", glyph: "C", price: 110, sit: true, blocks: false, walls: ["back", "left", "right"], comfort: 0.2, drowsy: 1, note: "Passengers rate the trip higher. Arm rests: the only way in is from the front." },
     bunk: { name: "Bunk", glyph: "B", price: 160, sit: true, blocks: false, walls: ["left"], comfort: 0.3, drowsy: 1.6, note: "Loved, but sleepers are slow to get off. Closed along the side away from its ladder." },
     pole: { name: "Pole", glyph: "P", price: 20, sit: false, blocks: true, walls: [], comfort: 0, drowsy: 1, note: "Lets passengers stand in the cells next to it." },
     table: { name: "Table", glyph: "T", price: 60, sit: false, blocks: true, walls: [], comfort: 0, drowsy: 1, note: "Seats next to it are more comfortable." },

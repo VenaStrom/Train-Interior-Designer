@@ -38,7 +38,7 @@ export const showcaseTrain = (): Train => ({
             ...alongWalls(8, "comfy"),
             [0, 10, "comfy", "forward"], [1, 10, "comfy", "forward"],
             [3, 10, "comfy", "backward"], [4, 10, "comfy", "backward"],
-            [0, 11, "plant"], [4, 11, "plant"],
+            [0, 1, "plant"], [4, 1, "plant"],
         ]),
         // Benches along the walls and poles down the middle
         carWith(2, "subway", [
@@ -52,7 +52,7 @@ export const showcaseTrain = (): Train => ({
             ...across(0, "bunk", "right"),
             ...[2, 3, 4, 5].flatMap((y): Piece[] => [[0, y, "bunk", "forward"], [TRAIN_WIDTH - 1, y, "bunk", "backward"]]),
             [0, 10, "table"], [4, 10, "table"],
-            [0, 11, "comfy", "forward"], [4, 11, "comfy", "forward"],
+            ...alongWalls(11, "comfy"),
             [2, 12, "pole"],
             ...alongWalls(13, "seat"),
             ...across(15, "bunk", "left"),
