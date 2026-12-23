@@ -5,13 +5,10 @@ Ideas jotted in `notes.md` are copied here as cards; `notes.md` itself is left a
 
 ## Doing
 
-Three agents still out, each on its own branch, merged into `main` one at a time once the checks pass.
+Two agents still out, each on its own branch, merged into `main` one at a time once the checks pass.
 
 - **Waiting marks by the doors**, as a station attribute: where there are none, boarders crowd the doorway. *(from notes.md)*
 - **Passengers in bunks travel more stations.** *(from notes.md)*
-- **Ctrl+Z in the workshop.** *(from notes.md)*
-- **Show what helps a seat while placing the seat**: the tables beside it and the flower pots that reach it.
-- **The line picker draws its stations**, with platform lengths against the train's. *(from notes.md)*
 - **Walkway tiles** that passengers prefer to walk on. *(from notes.md)*
 
 ## Next up
@@ -35,6 +32,7 @@ Three agents still out, each on its own branch, merged into `main` one at a time
   frames of the walk, same size and facing. Until they match, walkers are a grey placeholder figure.
 - **Try two-finger scrolling in the station on the real trackpad.** It should pan now, and a mouse wheel or pinch should
   still zoom. It was only tried with made-up events.
+- **New art slot `station`**: the station building on the line picker, 16 x 16.
 - **Art still on placeholders:** `loco-cargo`, `floor-basic`, `floor-subway`, `floor-cargo`, `platform`, `platform-edge`.
   `platform-edge` changed meaning: it is now the strip against the train, drawn for a platform on the left.
 
@@ -72,6 +70,9 @@ Three agents still out, each on its own branch, merged into `main` one at a time
 
 ## Done
 
+- **Ctrl+Z in the workshop**, with Ctrl+Shift+Z or Ctrl+Y to redo and buttons in the top bar. A drag is one step; a day cannot be undone. *(from notes.md)*
+- **A seat under the cursor tags what helps it**: the table beside it and the flower pots that reach it.
+- **The line picker draws each line**: a station per stop, with its platform against the length of the train, amber where it is too short. *(from notes.md)*
 - **Passengers face the way they walk and the way their seat faces**, with a two-frame walk cycle. *(from notes.md)*
 - **Two fingers on a touchpad pan the station view**; a mouse wheel or a pinch still zooms.
 - **Decided:** the rim round the cars stays, the station opens sideways, the pinch zoom works on the real trackpad, and work goes straight to `main` for now and gets pushed.
