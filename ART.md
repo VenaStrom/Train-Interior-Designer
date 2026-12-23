@@ -70,7 +70,19 @@ One picture for the whole vehicle, front at the top. The pale band on the placeh
 
 | File | Pixels | Placeholder | What it is |
 |---|---|---|---|
-| `passenger.png` | 16 x 16 | dark grey blob | One person from above, transparent background. Not turned with the train, so keep it readable either way up |
+| `passenger.png` | 16 x 16 | dark grey blob, pale nose at the top | One person standing or sitting, transparent background |
+| `passenger-walk-1.png` | 16 x 16 | the same with the left foot out in front | The same person in the middle of a step |
+| `passenger-walk-2.png` | 16 x 16 | the same with the right foot out in front | The same person in the middle of the next step |
+
+Draw people from straight above and **facing the top of the picture**, like the furniture. The game turns the picture a
+quarter, a half or three quarters to the way the person walks, and to the way their seat faces once they sit.
+
+**`passenger.png` needs redrawing for this.** It is a face seen from the front, and now that the game turns people it lies
+on its side or upside down much of the time. It looks right once it is a person seen from above, facing up.
+
+While someone walks, the two walking pictures take turns, one a step. They are still placeholders, so for now people change
+from the grey blob to `passenger.png` when they stop. Without the walking pictures, `passenger.png` is used for everything:
+delete the two files to see it that way.
 
 The game draws a disc under each person in the colour of what they are doing (yellow boarding, red getting off,
 white in place, grey leaving, pink cannot get off). Leave a pixel or two of transparent space around the figure so its rim shows.

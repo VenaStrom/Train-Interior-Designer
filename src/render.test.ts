@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "./render";
-import { ART_CELL, ZOOM_STEPS, fitView, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
-import { buildLayout } from "./sim/layout";
-import { starterTrain } from "./train";
+import { ART_CELL, ZOOM_STEPS, fitView, passengerLook, quartersOf, snapCell, toCanvas, toGrid, zoomFrom } from "./render";
+import { buildLayout, cellOf } from "./sim/layout";
+import type { Facing } from "./train";
+import { FACINGS, STEP, starterTrain, turned } from "./train";
 
 describe("zoomFrom", () => {
     it("moves one step at a time and stops at both ends", () => {
@@ -33,6 +34,48 @@ describe("the view", () => {
     it("puts the front of the train at the left when sideways", () => {
         const view: View = { cell: 16, x: 0, y: 0, sideways: true };
         expect(toCanvas(view, 0, 5)[0]).toBeGreaterThan(toCanvas(view, 0, 0)[0]);
+    });
+});
+
+describe("how a passenger is drawn", () => {
+    const always = (): boolean => true;
+    /** Someone taking a step from a cell, between ticks 10 and 14. */
+    const stepping = (x: number, y: number, heading: Facing = "right"): Parameters<typeof passengerLook>[0] =>
+        ({ heading, fromCell: cellOf(x, y), moveStart: 10, moveEnd: 14 });
+
+    it("puts the other foot forward each step, whichever way the steps go", () => {
+        const frames = [[4, 5], [5, 5], [5, 6], [5, 7], [4, 7]].map(([x = 0, y = 0]) => passengerLook(stepping(x, y), 12, always).frame);
+        expect(frames).toEqual(["passenger-walk-2", "passenger-walk-1", "passenger-walk-2", "passenger-walk-1", "passenger-walk-2"]);
+    });
+
+    it("walks only while a step is under way", () => {
+        const frameAt = (tick: number): string => passengerLook(stepping(5, 5), tick, always).frame;
+        expect([10, 13.9].map(frameAt)).toEqual(["passenger-walk-1", "passenger-walk-1"]);
+        expect([14, 30].map(frameAt)).toEqual(["passenger", "passenger"]);
+    });
+
+    it("stands in for a walking picture that has no art", () => {
+        expect(passengerLook(stepping(5, 5), 12, () => false).frame).toBe("passenger");
+        expect(passengerLook(stepping(5, 5), 12, frame => frame !== "passenger-walk-2").frame).toBe("passenger-walk-1");
+        expect(passengerLook(stepping(4, 5), 12, frame => frame !== "passenger-walk-2").frame).toBe("passenger");
+    });
+
+    it("turns the picture a quarter clockwise for each way round from the front of the train", () => {
+        expect(FACINGS.map(facing => passengerLook(stepping(5, 5, facing), 12, always).turns)).toEqual([0, 1, 2, 3]);
+        expect(passengerLook(stepping(5, 5, "left"), 99, always).turns).toBe(3);
+    });
+
+    it("points the picture the way the step goes on the canvas, upright and sideways", () => {
+        for (const sideways of [false, true]) {
+            const view: View = { cell: 1, x: 0, y: 0, sideways };
+            for (const facing of FACINGS) {
+                const [fromX, fromY] = toCanvas(view, 5, 5);
+                const [toX, toY] = toCanvas(view, 5 + STEP[facing][0], 5 + STEP[facing][1]);
+                // Art faces up, which is what "forward" is on an upright canvas
+                const [x, y] = STEP[turned("forward", quartersOf(FACINGS.indexOf(facing), sideways))];
+                expect([toX - fromX, toY - fromY]).toEqual([x, y]);
+            }
+        }
     });
 });
 

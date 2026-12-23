@@ -6,7 +6,7 @@ import { GRID_WIDTH, TRAIN_X, cellX, cellY, isPlatformEdge } from "./sim/layout"
 import type { Passenger, StationSim } from "./sim/station-sim";
 import { spriteFor } from "./sprites";
 import type { Facing, Unit } from "./train";
-import { FACINGS, TRAIN_WIDTH, wallsOf } from "./train";
+import { FACINGS, STEP, TRAIN_WIDTH, turned, wallsOf } from "./train";
 
 /** Pixels to a cell in the art. Cells are drawn at whole multiples of it so pixel art stays crisp. */
 export const ART_CELL = 16;
@@ -94,6 +94,9 @@ const drawGlyph = (ctx: CanvasRenderingContext2D, view: View, glyph: string, cen
 /** Quarter turns clockwise as canvas transforms, written out so they are exact. */
 const QUARTER_TURNS = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]] as const;
 
+/** Quarter turns clockwise for something turned `turns` quarters from the front of the train. Art has the front up, and the sideways view has it at the left. */
+export const quartersOf = (turns: number, sideways: boolean): number => (turns + (sideways ? 3 : 0)) % 4;
+
 /**
  * Draws art over a block of cells, turned with the view and then `turns` quarters clockwise on top of that.
  * Returns false when there is no art for the id.
@@ -111,8 +114,7 @@ const drawSprite = (ctx: CanvasRenderingContext2D, view: View, id: string, gridX
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(left + width / 2, top + height / 2);
-    // Art is drawn with the front of the train up, and the sideways view has the front at the left
-    const quarters = (turns + (view.sideways ? 3 : 0)) % 4;
+    const quarters = quartersOf(turns, view.sideways);
     const [a, b, c, d] = QUARTER_TURNS[quarters] ?? QUARTER_TURNS[0];
     ctx.transform(a, b, c, d, 0, 0);
     if (mirrored) ctx.scale(-1, 1);
@@ -260,6 +262,39 @@ const PASSENGER_COLOUR = {
 
 const colourOf = (passenger: Passenger): string => passenger.stuck ? COLOURS.stuck : PASSENGER_COLOUR[passenger.state];
 
+export type PassengerFrame = "passenger" | "passenger-walk-1" | "passenger-walk-2";
+
+/**
+ * Which picture of a person to draw at a tick, and how many quarters clockwise it is turned from facing the front
+ * of the train. Every step changes the cell's column or row by one, so whether they add up to an odd or an even
+ * number swaps each step, and the feet with it.
+ */
+export const passengerLook = (
+    passenger: Pick<Passenger, "heading" | "fromCell" | "moveStart" | "moveEnd">,
+    tick: number,
+    hasArt: (frame: PassengerFrame) => boolean,
+): { frame: PassengerFrame; turns: number } => {
+    const turns = FACINGS.indexOf(passenger.heading);
+    const walking = tick >= passenger.moveStart && tick < passenger.moveEnd;
+    if (!walking) return { frame: "passenger", turns };
+    const step = (cellX(passenger.fromCell) + cellY(passenger.fromCell)) % 2 === 0 ? "passenger-walk-1" : "passenger-walk-2";
+    return { frame: hasArt(step) ? step : "passenger", turns };
+};
+
+/** Fills a point sticking out of a disc, so that someone without art still shows which way they are turned. */
+const drawNose = (ctx: CanvasRenderingContext2D, view: View, turns: number, centreX: number, centreY: number): void => {
+    const [aheadX, aheadY] = STEP[turned("forward", quartersOf(turns, view.sideways))];
+    const at = (ahead: number, aside: number): [x: number, y: number] => [
+        centreX + (aheadX * ahead - aheadY * aside) * view.cell,
+        centreY + (aheadY * ahead + aheadX * aside) * view.cell,
+    ];
+    ctx.beginPath();
+    ctx.moveTo(...at(0.48, 0));
+    ctx.lineTo(...at(0.24, 0.22));
+    ctx.lineTo(...at(0.24, -0.22));
+    ctx.fill();
+};
+
 /** Draws everyone in the station. `tick` may be a fraction, so steps slide instead of jumping. */
 export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: StationSim, tick: number): void => {
     for (const passenger of sim.passengers) {
@@ -273,14 +308,14 @@ export const drawPassengers = (ctx: CanvasRenderingContext2D, view: View, sim: S
         const centreY = y + view.cell / 2;
 
         // The disc says what they are doing. Art for the person goes on top of it and leaves its rim showing
-        const art = spriteFor("passenger");
+        const { frame, turns } = passengerLook(passenger, tick, id => spriteFor(id) !== undefined);
+        const art = spriteFor(frame);
         ctx.fillStyle = colourOf(passenger);
         ctx.beginPath();
         ctx.arc(centreX, centreY, view.cell * (art ? 0.44 : 0.33), 0, 2 * Math.PI);
         ctx.fill();
-        if (!art) continue;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(art, Math.round(x), Math.round(y), Math.round(view.cell), Math.round(view.cell));
+        if (art) drawSprite(ctx, view, frame, gridX, gridY, 1, 1, turns);
+        else drawNose(ctx, view, turns, centreX, centreY);
     }
 };
 

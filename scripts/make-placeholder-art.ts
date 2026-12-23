@@ -198,12 +198,21 @@ const loco = (length: number, name: string): Picture => {
     return body;
 };
 
-/** Shoulders and a head. Kept small, because the game draws a disc under it in the colour of what the person is doing. */
-const passenger = (): Picture => {
+/**
+ * Shoulders and a head, facing up, with a pale nose to show it. Someone walking has one foot out in front and the
+ * other behind. Kept small, because the game draws a disc under it in the colour of what the person is doing.
+ */
+const passenger = (footAhead: "left" | "right" | null): Picture => {
     const person = picture(CELL, CELL);
     const colour = hex(COLOURS.background);
+    if (footAhead) {
+        const [ahead, behind] = footAhead === "left" ? [4, 9] : [9, 4];
+        rect(person, ahead * UNIT, 2 * UNIT, 3 * UNIT, 4 * UNIT, colour);
+        rect(person, behind * UNIT, 10 * UNIT, 3 * UNIT, 4 * UNIT, colour);
+    }
     disc(person, CELL / 2, CELL / 2, 4.5 * UNIT, shade(colour, 1.6));
     disc(person, CELL / 2, CELL / 2, 2.5 * UNIT, colour);
+    rect(person, CELL / 2 - UNIT, 4 * UNIT, 2 * UNIT, 2 * UNIT, TEXT);
     return person;
 };
 
@@ -216,7 +225,9 @@ const slots: [name: string, art: Picture][] = [
     ["platform-edge", platformEdgeTile(hex(COLOURS.platformEdge))],
     ...FURNITURE_KINDS.map((kind): [string, Picture] => [kind, furnitureTile(hex(COLOURS[kind]), FURNITURE[kind].glyph, FURNITURE[kind].walls)]),
     ...LOCO_KINDS.map((kind): [string, Picture] => ["loco-" + kind, loco(LOCOS[kind].length, kind === "basic" ? "LOCO" : kind.toUpperCase())]),
-    ["passenger", passenger()],
+    ["passenger", passenger(null)],
+    ["passenger-walk-1", passenger("left")],
+    ["passenger-walk-2", passenger("right")],
 ];
 
 mkdirSync(OUT, { recursive: true });
